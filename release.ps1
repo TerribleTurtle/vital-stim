@@ -50,7 +50,7 @@ $licensePath = [System.IO.Path]::Combine($repoRoot, "LICENSE")
 $readmePath = [System.IO.Path]::Combine($repoRoot, "README.md")
 $changelogPath = [System.IO.Path]::Combine($repoRoot, "CHANGELOG.md")
 $bugReportTemplatePath = [System.IO.Path]::Combine($repoRoot, ".github", "ISSUE_TEMPLATE", "bug_report.yml")
-$distRootPath = [System.IO.Path]::Combine($repoRoot, "dist")
+$distRootPath = [System.IO.Path]::Combine($repoRoot, "dist", $Target)
 $distModPath = [System.IO.Path]::Combine($distRootPath, "SPT_Runtime", "user", "mods", "VitalStim")
 
 $semverPattern = '^(\d+\.\d+\.\d+)$'
@@ -119,7 +119,8 @@ if (-not [string]::IsNullOrWhiteSpace($BumpVersion)) {
 
     # 1. Directory.Build.props (<VitalStimTrackVersion> for selected track)
     $propsRaw = [System.IO.File]::ReadAllText($propsPath, [System.Text.Encoding]::UTF8)
-    $propsPattern = "(?s)(Condition=""'\`\$\(SptTarget\)' == '$Target'"".*?\<VitalStimTrackVersion\>)[^<]+(\</VitalStimTrackVersion\>)"
+    $escapedCond = [regex]::Escape("Condition=""'`$(SptTarget)' == '$Target'""")
+    $propsPattern = "(?s)($escapedCond[^>]*>(?:(?!</PropertyGroup>).)*?<VitalStimTrackVersion>)[^<]+(</VitalStimTrackVersion>)"
     if ($propsRaw -notmatch $propsPattern) {
         throw "Could not match <VitalStimTrackVersion> block for '$Target' in '$propsPath'."
     }
@@ -182,44 +183,112 @@ if (-not [string]::IsNullOrWhiteSpace($BumpVersion)) {
     exit 0
 }
 
-if (-not [string]::IsNullOrWhiteSpace($ZipPath) -and ($PackageOnly -or $SkipTests -or -not [string]::IsNullOrWhiteSpace($OutputDir))) {
-    throw "-ZipPath cannot be combined with -PackageOnly, -SkipTests, or -OutputDir."
+if (-not [string]::IsNullOrWhiteSpace($ZipPath) -and ($SkipTests -or -not [string]::IsNullOrWhiteSpace($OutputDir))) {
+    throw "-ZipPath cannot be combined with -SkipTests or -OutputDir."
+}
+
+function Assert-ValidConfigJsonText {
+    param(
+        [Parameter(Mandatory = $true)][string]$RawJson,
+        [Parameter(Mandatory = $true)][string]$SourceLabel
+    )
+
+    try {
+        $doc = [System.Text.Json.JsonDocument]::Parse($RawJson)
+    } catch {
+        throw "$SourceLabel is not valid UTF-8 JSON: $($_.Exception.Message)"
+    }
+
+    try {
+        if ($doc.RootElement.ValueKind -ne [System.Text.Json.JsonValueKind]::Object) {
+            throw "$SourceLabel root must be a JSON object."
+        }
+        $requiredKeys = @(
+            "enabled", "maxHpResource", "useTimeSeconds", "healthPenaltyMin", "healthPenaltyMax",
+            "backgroundColor", "enableStimulatorBuffs", "regenHealthRatePerSecond", "regenDurationSeconds",
+            "debuffDelaySeconds", "tremorDurationSeconds", "energyDrainPerSecond", "hydrationDrainPerSecond",
+            "drainDurationSeconds", "handbookPriceRoubles", "fleaPriceRoubles", "useLiveFleaPriceAnchor",
+            "fleaPriceAnchorMultiplier", "addTherapistOffer", "therapistPriceRoubles", "therapistLoyaltyLevel",
+            "therapistBuyLimit", "enableMedstationCraft", "medstationLevel", "craftTimeSeconds",
+            "craftOutputCount", "enableLootSpawns", "lootSpawnWeightMultiplier", "safeUninstallMode",
+            "safeUninstallRefundRoubles"
+        )
+        $presentKeys = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+        foreach ($prop in $doc.RootElement.EnumerateObject()) {
+            [void]$presentKeys.Add($prop.Name)
+        }
+        foreach ($key in $requiredKeys) {
+            if (-not $presentKeys.Contains($key)) {
+                throw "$SourceLabel is missing required property '$key'."
+            }
+        }
+        if ($presentKeys.Count -ne $requiredKeys.Count) {
+            $extra = @($presentKeys | Where-Object { $requiredKeys -notcontains $_ }) -join ", "
+            throw "$SourceLabel contains unexpected property/properties: $extra"
+        }
+    } finally {
+        $doc.Dispose()
+    }
+}
+
+function Assert-ValidVitalStimDll {
+    param(
+        [Parameter(Mandatory = $true)][string]$DllPath,
+        [Parameter(Mandatory = $true)][string]$SourceLabel
+    )
+
+    $asmName = [System.Reflection.AssemblyName]::GetAssemblyName($DllPath)
+    if ($asmName.Name -ne "VitalStim") {
+        throw "$SourceLabel AssemblyName '$($asmName.Name)' must equal 'VitalStim'."
+    }
+    $builtAsmVersion = $asmName.Version
+    if ($null -eq $builtAsmVersion -or "$($builtAsmVersion.Major).$($builtAsmVersion.Minor).$($builtAsmVersion.Build)" -ne $version) {
+        throw "$SourceLabel AssemblyVersion '$builtAsmVersion' does not match '$Target' track version '$version'."
+    }
+    $builtFileVer = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($DllPath)
+    $builtFileCore = "$($builtFileVer.FileMajorPart).$($builtFileVer.FileMinorPart).$($builtFileVer.FileBuildPart)"
+    if ($builtFileCore -ne $version) {
+        throw "$SourceLabel FileVersion '$($builtFileVer.FileVersion)' does not match '$Target' track version '$version'."
+    }
+    $builtProductVer = if ($null -ne $builtFileVer.ProductVersion) { $builtFileVer.ProductVersion.Trim() } else { "" }
+    if ($builtProductVer -ne $version -and -not $builtProductVer.StartsWith("$version+", [System.StringComparison]::Ordinal)) {
+        throw "$SourceLabel ProductVersion '$builtProductVer' does not match '$Target' track version '$version'."
+    }
+
+    $dllStream = [System.IO.File]::OpenRead($DllPath)
+    try {
+        $peReader = [System.Reflection.PortableExecutable.PEReader]::new($dllStream)
+        try {
+            $metaReader = [System.Reflection.Metadata.PEReaderExtensions]::GetMetadataReader($peReader)
+            $foundSptCore = $false
+            foreach ($refHandle in $metaReader.AssemblyReferences) {
+                $asmRef = $metaReader.GetAssemblyReference($refHandle)
+                $refName = $metaReader.GetString($asmRef.Name)
+                if ($refName -eq "SPTarkov.Server.Core") {
+                    $foundSptCore = $true
+                    if ($asmRef.Version.Major -ne $expectedSptMajor) {
+                        throw "$SourceLabel references SPTarkov.Server.Core v$($asmRef.Version), expected major version $expectedSptMajor for target '$Target'."
+                    }
+                }
+                if ($refName -match 'BepInEx|UnityEngine|WTT') {
+                    throw "Forbidden client or third-party mod assembly reference '$refName' found in $SourceLabel."
+                }
+            }
+            if (-not $foundSptCore) {
+                throw "$SourceLabel does not reference SPTarkov.Server.Core."
+            }
+        } finally {
+            $peReader.Dispose()
+        }
+    } finally {
+        $dllStream.Dispose()
+    }
 }
 
 # 1. Validate config.json syntax and required fields
 Write-Host "Validating config.json..."
 $configRaw = [System.IO.File]::ReadAllText($configPath, [System.Text.Encoding]::UTF8)
-$configDoc = [System.Text.Json.JsonDocument]::Parse($configRaw)
-try {
-    if ($configDoc.RootElement.ValueKind -ne [System.Text.Json.JsonValueKind]::Object) {
-        throw "config.json root must be a JSON object."
-    }
-    $requiredKeys = @(
-        "enabled", "maxHpResource", "useTimeSeconds", "healthPenaltyMin", "healthPenaltyMax",
-        "backgroundColor", "enableStimulatorBuffs", "regenHealthRatePerSecond", "regenDurationSeconds",
-        "debuffDelaySeconds", "tremorDurationSeconds", "energyDrainPerSecond", "hydrationDrainPerSecond",
-        "drainDurationSeconds", "handbookPriceRoubles", "fleaPriceRoubles", "useLiveFleaPriceAnchor",
-        "fleaPriceAnchorMultiplier", "addTherapistOffer", "therapistPriceRoubles", "therapistLoyaltyLevel",
-        "therapistBuyLimit", "enableMedstationCraft", "medstationLevel", "craftTimeSeconds",
-        "craftOutputCount", "enableLootSpawns", "lootSpawnWeightMultiplier", "safeUninstallMode",
-        "safeUninstallRefundRoubles"
-    )
-    $presentKeys = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
-    foreach ($prop in $configDoc.RootElement.EnumerateObject()) {
-        [void]$presentKeys.Add($prop.Name)
-    }
-    foreach ($key in $requiredKeys) {
-        if (-not $presentKeys.Contains($key)) {
-            throw "config.json is missing required property '$key'."
-        }
-    }
-    if ($presentKeys.Count -ne $requiredKeys.Count) {
-        $extra = @($presentKeys | Where-Object { $requiredKeys -notcontains $_ }) -join ", "
-        throw "config.json contains unexpected property/properties: $extra"
-    }
-} finally {
-    $configDoc.Dispose()
-}
+Assert-ValidConfigJsonText -RawJson $configRaw -SourceLabel "config.json"
 
 # 2. Verify cross-file version, GUID, and SPT range parity
 [xml]$propsXml = [System.IO.File]::ReadAllText($propsPath, [System.Text.Encoding]::UTF8)
@@ -443,48 +512,7 @@ if ([string]::IsNullOrWhiteSpace($ZipPath)) {
     # Verify compiled DLL PE metadata and SPTarkov.Server.Core reference major version
     $builtDllPath = [System.IO.Path]::Combine($distModPath, "VitalStim.dll")
     Write-Host "Verifying compiled DLL PE metadata and SPT reference version in $builtDllPath..."
-    $builtAsmVersion = [System.Reflection.AssemblyName]::GetAssemblyName($builtDllPath).Version
-    if ($null -eq $builtAsmVersion -or "$($builtAsmVersion.Major).$($builtAsmVersion.Minor).$($builtAsmVersion.Build)" -ne $version) {
-        throw "Built DLL AssemblyVersion '$builtAsmVersion' does not match track version '$version'."
-    }
-    $builtFileVer = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($builtDllPath)
-    $builtFileCore = "$($builtFileVer.FileMajorPart).$($builtFileVer.FileMinorPart).$($builtFileVer.FileBuildPart)"
-    if ($builtFileCore -ne $version) {
-        throw "Built DLL FileVersion '$($builtFileVer.FileVersion)' does not match track version '$version'."
-    }
-    $builtProductVer = if ($null -ne $builtFileVer.ProductVersion) { $builtFileVer.ProductVersion.Trim() } else { "" }
-    if ($builtProductVer -ne $version -and -not $builtProductVer.StartsWith("$version+", [System.StringComparison]::Ordinal)) {
-        throw "Built DLL ProductVersion '$builtProductVer' does not match track version '$version'."
-    }
-
-    $dllStream = [System.IO.File]::OpenRead($builtDllPath)
-    try {
-        $peReader = [System.Reflection.PortableExecutable.PEReader]::new($dllStream)
-        try {
-            $metaReader = [System.Reflection.Metadata.PEReaderExtensions]::GetMetadataReader($peReader)
-            $foundSptCore = $false
-            foreach ($refHandle in $metaReader.AssemblyReferences) {
-                $asmRef = $metaReader.GetAssemblyReference($refHandle)
-                $refName = $metaReader.GetString($asmRef.Name)
-                if ($refName -eq "SPTarkov.Server.Core") {
-                    $foundSptCore = $true
-                    if ($asmRef.Version.Major -ne $expectedSptMajor) {
-                        throw "Built DLL references SPTarkov.Server.Core v$($asmRef.Version), expected major version $expectedSptMajor for target '$Target'."
-                    }
-                }
-                if ($refName -match 'BepInEx|UnityEngine|WTT') {
-                    throw "Forbidden client or third-party mod assembly reference '$refName' found in server-only VitalStim.dll."
-                }
-            }
-            if (-not $foundSptCore) {
-                throw "Built DLL does not reference SPTarkov.Server.Core."
-            }
-        } finally {
-            $peReader.Dispose()
-        }
-    } finally {
-        $dllStream.Dispose()
-    }
+    Assert-ValidVitalStimDll -DllPath $builtDllPath -SourceLabel "Staged VitalStim.dll"
 
     $resolvedOutputDir = if ([string]::IsNullOrWhiteSpace($OutputDir)) {
         $repoRoot
@@ -569,6 +597,49 @@ try {
     if ($verifiedEntries.Count -ne $expectedEntries.Count) {
         $missingZip = @($expectedEntries | Where-Object { -not $verifiedEntries.Contains($_) }) -join ", "
         throw "Zip verification failed: missing expected archive entries: $missingZip"
+    }
+
+    # Verify archive payload contents (VitalStim.dll PE/SPT major/references, config.json schema, and LICENSE)
+    # so both freshly built archives and pre-built -ZipPath archives enforce identical binary and config invariants.
+    $zipLicenseEntry = $verifyArchive.GetEntry("SPT_Runtime/user/mods/VitalStim/LICENSE")
+    $licReader = [System.IO.StreamReader]::new($zipLicenseEntry.Open(), [System.Text.Encoding]::UTF8)
+    try {
+        $zipLicenseText = $licReader.ReadToEnd()
+    } finally {
+        $licReader.Dispose()
+    }
+    if (-not $zipLicenseText.Contains("MIT License", [System.StringComparison]::Ordinal)) {
+        throw "Archived LICENSE entry does not contain expected MIT License header."
+    }
+
+    $zipConfigEntry = $verifyArchive.GetEntry("SPT_Runtime/user/mods/VitalStim/config.json")
+    $cfgReader = [System.IO.StreamReader]::new($zipConfigEntry.Open(), [System.Text.Encoding]::UTF8)
+    try {
+        $zipConfigText = $cfgReader.ReadToEnd()
+    } finally {
+        $cfgReader.Dispose()
+    }
+    Assert-ValidConfigJsonText -RawJson $zipConfigText -SourceLabel "Archived SPT_Runtime/user/mods/VitalStim/config.json"
+
+    $tempDllVerifyPath = [System.IO.Path]::Combine([System.IO.Path]::GetTempPath(), "VitalStim_zip_verify_$([Guid]::NewGuid().ToString('N')).dll")
+    try {
+        $zipDllEntry = $verifyArchive.GetEntry("SPT_Runtime/user/mods/VitalStim/VitalStim.dll")
+        $dllEntryStream = $zipDllEntry.Open()
+        try {
+            $tempDllOut = [System.IO.File]::Open($tempDllVerifyPath, [System.IO.FileMode]::CreateNew, [System.IO.FileAccess]::Write, [System.IO.FileShare]::None)
+            try {
+                $dllEntryStream.CopyTo($tempDllOut)
+            } finally {
+                $tempDllOut.Dispose()
+            }
+        } finally {
+            $dllEntryStream.Dispose()
+        }
+        Assert-ValidVitalStimDll -DllPath $tempDllVerifyPath -SourceLabel "Archived SPT_Runtime/user/mods/VitalStim/VitalStim.dll"
+    } finally {
+        if (Test-Path -LiteralPath $tempDllVerifyPath) {
+            Remove-Item -LiteralPath $tempDllVerifyPath -Force -ErrorAction SilentlyContinue
+        }
     }
 } finally {
     $verifyArchive.Dispose()

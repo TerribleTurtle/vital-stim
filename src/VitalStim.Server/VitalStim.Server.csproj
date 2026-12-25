@@ -10,7 +10,7 @@
     <Authors>TerribleTurtle</Authors>
     <Product>Vital Stim</Product>
     <Copyright>Copyright (c) 2026 TerribleTurtle</Copyright>
-    <OutputPath Condition="'$(Configuration)' == 'Release'">..\..\dist\SPT_Runtime\user\mods\VitalStim\</OutputPath>
+    <OutputPath Condition="'$(Configuration)' == 'Release'">..\..\dist\$(SptTarget)\SPT_Runtime\user\mods\VitalStim\</OutputPath>
     <OutputPath Condition="'$(Configuration)' != 'Release'">bin\$(SptTarget)\$(Configuration)\</OutputPath>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <GenerateDependencyFile>false</GenerateDependencyFile>

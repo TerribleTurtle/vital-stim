@@ -5,9 +5,16 @@ public static class VitalStimConstants
     public const string ModGuid = "com.terribleturtle.vitalstim";
     public const string ModName = "VitalStim";
     public const string ModAuthor = "TerribleTurtle";
-    public const string ModVersion = "0.2.0";
-    public const string SptVersionRange = "~5.0.0";
     public const string ModLicense = "MIT";
+    public const string ModUrl = "https://github.com/TerribleTurtle/vital-stim";
+
+#if SPT41
+    public const string ModVersion = "1.0.0";
+    public const string SptVersionRange = "~4.1.0";
+#else
+    public const string ModVersion = "2.0.0";
+    public const string SptVersionRange = "~5.0.0";
+#endif
 
     // Deterministic mod-owned 24-hex MongoIds ("694e" + hex("vitalstim") + suffix).
     public const string VitalStimTemplateId = "694e766974616c7374696d01";
@@ -57,5 +64,19 @@ public static class VitalStimConstants
     {
         MedBoxContainerId,
         MedBagContainerId,
+    };
+
+    /// <summary>
+    /// Non-extractive tutorial and non-raid map keys skipped when attaching loot spawn transformers.
+    /// </summary>
+    public static readonly IReadOnlySet<string> ExcludedLootLocationKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    {
+        "sandbox_start",
+        "develop",
+        "hideout",
+        "privatearea",
+        "suburbs",
+        "terminal_ui",
+        "town",
     };
 }

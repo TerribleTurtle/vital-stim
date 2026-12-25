@@ -17,7 +17,7 @@ public sealed record ModMetadata : IModMetadata
     public SemanticVersioning.Range SptVersion { get; init; } = new(VitalStimConstants.SptVersionRange);
     public List<string>? Incompatibilities { get; init; }
     public Dictionary<string, SemanticVersioning.Range>? ModDependencies { get; init; }
-    public string? Url { get; init; }
+    public string? Url { get; init; } = VitalStimConstants.ModUrl;
     public bool HasPrepatcher { get; init; }
     public string License { get; init; } = VitalStimConstants.ModLicense;
     public List<string>? Contributors { get; init; }

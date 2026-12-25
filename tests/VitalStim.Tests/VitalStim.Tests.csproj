@@ -2,6 +2,7 @@
 
   <PropertyGroup>
     <IsPackable>false</IsPackable>
+    <BaseOutputPath>bin\$(SptTarget)\</BaseOutputPath>
     <NoWarn>$(NoWarn);CA1707</NoWarn>
   </PropertyGroup>
 

@@ -10,3 +10,4 @@ dist/
 *.json.gz
 .env
 .env.*
+!.env.example

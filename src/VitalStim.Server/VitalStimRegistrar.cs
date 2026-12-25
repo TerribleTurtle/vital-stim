@@ -6,7 +6,11 @@ using SPTarkov.Server.Core.Models.Enums;
 using SPTarkov.Server.Core.Models.Enums.Hideout;
 using SPTarkov.Server.Core.Models.Spt.Mod;
 using SPTarkov.Server.Core.Models.Spt.Tables;
-using SPTarkov.Server.Core.Models.Spt.Tables.Globals;
+#if SPT41
+using StimulatorBuffModel = SPTarkov.Server.Core.Models.Spt.Tables.Buff;
+#else
+using StimulatorBuffModel = SPTarkov.Server.Core.Models.Spt.Tables.Globals.StimulatorBuff;
+#endif
 
 namespace VitalStim.Server;
 
@@ -113,7 +117,7 @@ public static class VitalStimRegistrar
         return fallbackPrice;
     }
 
-    public static List<StimulatorBuff> BuildStimulatorBuffs(VitalStimConfig config)
+    public static List<StimulatorBuffModel> BuildStimulatorBuffs(VitalStimConfig config)
     {
         ArgumentNullException.ThrowIfNull(config);
 
@@ -122,11 +126,11 @@ public static class VitalStimRegistrar
             return [];
         }
 
-        List<StimulatorBuff> buffs = [];
+        List<StimulatorBuffModel> buffs = [];
 
         if (config.RegenHealthRatePerSecond > 0 && config.RegenDurationSeconds > 0)
         {
-            buffs.Add(new StimulatorBuff
+            buffs.Add(new StimulatorBuffModel
             {
                 BuffType = "HealthRate",
                 Chance = 1,
@@ -140,7 +144,7 @@ public static class VitalStimRegistrar
 
         if (config.TremorDurationSeconds > 0)
         {
-            buffs.Add(new StimulatorBuff
+            buffs.Add(new StimulatorBuffModel
             {
                 BuffType = "HandsTremor",
                 Chance = 1,
@@ -154,7 +158,7 @@ public static class VitalStimRegistrar
 
         if (config.EnergyDrainPerSecond != 0 && config.DrainDurationSeconds > 0)
         {
-            buffs.Add(new StimulatorBuff
+            buffs.Add(new StimulatorBuffModel
             {
                 BuffType = "EnergyRate",
                 Chance = 1,
@@ -168,7 +172,7 @@ public static class VitalStimRegistrar
 
         if (config.HydrationDrainPerSecond != 0 && config.DrainDurationSeconds > 0)
         {
-            buffs.Add(new StimulatorBuff
+            buffs.Add(new StimulatorBuffModel
             {
                 BuffType = "HydrationRate",
                 Chance = 1,
@@ -188,9 +192,8 @@ public static class VitalStimRegistrar
         ArgumentNullException.ThrowIfNull(globalTable);
         ArgumentNullException.ThrowIfNull(config);
 
-        List<StimulatorBuff> buffs = BuildStimulatorBuffs(config);
-        Dictionary<string, List<StimulatorBuff>> buffMap = globalTable.Configuration.Health.Effects.Stimulator.Buffs;
-        buffMap[VitalStimConstants.BuffKey] = buffs;
+        List<StimulatorBuffModel> buffs = BuildStimulatorBuffs(config);
+        globalTable.Configuration.Health.Effects.Stimulator.Buffs[VitalStimConstants.BuffKey] = buffs;
         return buffs.Count;
     }
 
@@ -302,7 +305,9 @@ public static class VitalStimRegistrar
             [
                 new BarterScheme
                 {
+#if !SPT41
                     Type = "ItemRequirement",
+#endif
                     Count = config.TherapistPriceRoubles,
                     Template = new MongoId(VitalStimConstants.RoublesTemplateId),
                 },
@@ -415,6 +420,10 @@ public static class VitalStimRegistrar
         return hideoutTable.Production.Recipes.RemoveAll(existing => existing.Id == recipeId) > 0;
     }
 
+    public static bool ShouldHookLocationLoot(string? locationKey) =>
+        !string.IsNullOrWhiteSpace(locationKey)
+        && !VitalStimConstants.ExcludedLootLocationKeys.Contains(locationKey.Trim());
+
     public static int RegisterLootSpawns(LocationTable locationTable, VitalStimConfigState configState)
     {
         ArgumentNullException.ThrowIfNull(locationTable);
@@ -423,9 +432,9 @@ public static class VitalStimRegistrar
         Dictionary<string, Location> locations = locationTable.GetDictionary();
         int hookedLocations = 0;
 
-        foreach (Location location in locations.Values)
+        foreach ((string locationKey, Location location) in locations)
         {
-            if (location is null)
+            if (location is null || !ShouldHookLocationLoot(locationKey))
             {
                 continue;
             }

@@ -1,13 +1,32 @@
 <Project>
 
   <PropertyGroup>
+    <SptTarget Condition="'$(SptTarget)' == ''">Spt50</SptTarget>
     <TargetFramework>net10.0</TargetFramework>
+    <BaseIntermediateOutputPath>obj\$(SptTarget)\</BaseIntermediateOutputPath>
+    <DefaultItemExcludes>$(DefaultItemExcludes);obj\**;bin\**</DefaultItemExcludes>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AnalysisLevel>latest-recommended</AnalysisLevel>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <Deterministic>true</Deterministic>
-    <SptPackageVersion>5.0.0</SptPackageVersion>
   </PropertyGroup>
+
+  <PropertyGroup Condition="'$(SptTarget)' == 'Spt50'">
+    <SptPackageVersion>5.0.0</SptPackageVersion>
+    <VitalStimTrackVersion>2.0.0</VitalStimTrackVersion>
+    <DefineConstants>$(DefineConstants);SPT50</DefineConstants>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(SptTarget)' == 'Spt41'">
+    <SptPackageVersion>4.1.6</SptPackageVersion>
+    <VitalStimTrackVersion>1.0.0</VitalStimTrackVersion>
+    <DefineConstants>$(DefineConstants);SPT41</DefineConstants>
+  </PropertyGroup>
+
+  <Target Name="ValidateSptTarget" BeforeTargets="Restore;CollectPackageReferences;PrepareForBuild">
+    <Error Condition="'$(SptTarget)' != 'Spt50' and '$(SptTarget)' != 'Spt41'"
+           Text="Unsupported SptTarget '$(SptTarget)'. Expected 'Spt50' or 'Spt41'." />
+  </Target>
 
 </Project>

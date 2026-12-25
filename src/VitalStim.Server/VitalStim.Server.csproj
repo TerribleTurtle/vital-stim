@@ -4,9 +4,14 @@
     <RootNamespace>VitalStim.Server</RootNamespace>
     <AssemblyName>VitalStim</AssemblyName>
     <OutputType>Library</OutputType>
-    <Version>0.1.0</Version>
+    <Version>$(VitalStimTrackVersion)</Version>
+    <AssemblyVersion>$(VitalStimTrackVersion).0</AssemblyVersion>
+    <FileVersion>$(VitalStimTrackVersion).0</FileVersion>
     <Authors>TerribleTurtle</Authors>
-    <OutputPath>..\..\dist\SPT_Runtime\user\mods\VitalStim\</OutputPath>
+    <Product>Vital Stim</Product>
+    <Copyright>Copyright (c) 2026 TerribleTurtle</Copyright>
+    <OutputPath Condition="'$(Configuration)' == 'Release'">..\..\dist\SPT_Runtime\user\mods\VitalStim\</OutputPath>
+    <OutputPath Condition="'$(Configuration)' != 'Release'">bin\$(SptTarget)\$(Configuration)\</OutputPath>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <GenerateDependencyFile>false</GenerateDependencyFile>
     <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
@@ -30,7 +35,7 @@
       <PrivateAssets>all</PrivateAssets>
       <ExcludeAssets>runtime</ExcludeAssets>
     </PackageReference>
-    <!-- Host-provided compile-time-only transitive dependency of SPTushonka.Server.Web 5.0.0; never packaged or shipped. -->
+    <!-- Host-provided compile-time-only transitive dependency of SPTushonka.Server.Web; never packaged or shipped. -->
     <NuGetAuditSuppress Include="https://github.com/advisories/GHSA-rqwp-67g9-2w53" />
   </ItemGroup>
 
@@ -42,7 +47,7 @@
     <None Include="..\..\config.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
-    <None Include="..\..\README.md">
+    <None Include="..\..\LICENSE">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
   </ItemGroup>

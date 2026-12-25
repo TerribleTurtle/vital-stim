@@ -1,11 +1,17 @@
+using System.Reflection;
 using System.Text.Json;
 using SPTarkov.Server.Core.Models.Common;
+using SPTarkov.Server.Core.Models.Eft.Common;
 using SPTarkov.Server.Core.Models.Eft.Common.Tables;
 using SPTarkov.Server.Core.Models.Enums;
 using SPTarkov.Server.Core.Models.Spt.Mod;
 using SPTarkov.Server.Core.Models.Spt.Tables;
-using SPTarkov.Server.Core.Models.Spt.Tables.Globals;
 using VitalStim.Server;
+#if SPT41
+using StimulatorBuffModel = SPTarkov.Server.Core.Models.Spt.Tables.Buff;
+#else
+using StimulatorBuffModel = SPTarkov.Server.Core.Models.Spt.Tables.Globals.StimulatorBuff;
+#endif
 
 namespace VitalStim.Tests;
 
@@ -75,7 +81,7 @@ public sealed class VitalStimRegistrationTests
     [Fact]
     public void RepoConfigJson_LoadsCleanlyWithZeroWarnings()
     {
-        string repoRoot = System.IO.Path.GetFullPath(System.IO.Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
+        string repoRoot = FindRepoRoot();
         (VitalStimConfig config, IReadOnlyList<string> warnings) = VitalStimConfigLoader.LoadFromDirectory(repoRoot);
 
         Assert.Empty(warnings);
@@ -136,25 +142,25 @@ public sealed class VitalStimRegistrationTests
     [Fact]
     public void BuildStimulatorBuffs_ProducesMicroRegenAndDelayedDebuffs()
     {
-        List<StimulatorBuff> buffs = VitalStimRegistrar.BuildStimulatorBuffs(new VitalStimConfig());
+        List<StimulatorBuffModel> buffs = VitalStimRegistrar.BuildStimulatorBuffs(new VitalStimConfig());
 
         Assert.Equal(4, buffs.Count);
 
-        StimulatorBuff regen = Assert.Single(buffs, b => b.BuffType == "HealthRate");
+        StimulatorBuffModel regen = Assert.Single(buffs, b => b.BuffType == "HealthRate");
         Assert.Equal(1.5, regen.Value);
         Assert.Equal(10.0, regen.Duration);
         Assert.Equal(1.0, regen.Delay);
 
-        StimulatorBuff tremor = Assert.Single(buffs, b => b.BuffType == "HandsTremor");
+        StimulatorBuffModel tremor = Assert.Single(buffs, b => b.BuffType == "HandsTremor");
         Assert.Equal(20.0, tremor.Delay);
         Assert.Equal(30.0, tremor.Duration);
 
-        StimulatorBuff energy = Assert.Single(buffs, b => b.BuffType == "EnergyRate");
+        StimulatorBuffModel energy = Assert.Single(buffs, b => b.BuffType == "EnergyRate");
         Assert.Equal(-0.5, energy.Value);
         Assert.Equal(20.0, energy.Delay);
         Assert.Equal(20.0, energy.Duration);
 
-        StimulatorBuff hydration = Assert.Single(buffs, b => b.BuffType == "HydrationRate");
+        StimulatorBuffModel hydration = Assert.Single(buffs, b => b.BuffType == "HydrationRate");
         Assert.Equal(-0.5, hydration.Value);
         Assert.Equal(20.0, hydration.Delay);
         Assert.Equal(20.0, hydration.Duration);
@@ -163,7 +169,7 @@ public sealed class VitalStimRegistrationTests
     [Fact]
     public void BuildStimulatorBuffs_WhenDisabled_ReturnsEmptyList()
     {
-        List<StimulatorBuff> buffs = VitalStimRegistrar.BuildStimulatorBuffs(new VitalStimConfig { EnableStimulatorBuffs = false });
+        List<StimulatorBuffModel> buffs = VitalStimRegistrar.BuildStimulatorBuffs(new VitalStimConfig { EnableStimulatorBuffs = false });
 
         Assert.Empty(buffs);
     }
@@ -214,20 +220,57 @@ public sealed class VitalStimRegistrationTests
     }
 
     [Fact]
-    public void LiveSptData_VerifiesDonorStimInjectorCaseHandbookAndCmsRetentionContract()
+    public void ModMetadata_ExposesTrackSpecificVersionSptRangeGuidUrlAndStaticCtorIl()
     {
-        string[] candidateDataDirs =
-        [
-            Environment.GetEnvironmentVariable("SPT_DATA_DIR") ?? string.Empty,
-            Environment.GetEnvironmentVariable("SPT_DATA_PATH") ?? string.Empty,
-            @"D:\real5\SPT_Runtime\SPT_Data",
-            @"D:\SPT4.1.7\SPT_Runtime\SPT_Data",
-        ];
+        ModMetadata metadata = new();
 
-        List<string> availableDirs = candidateDataDirs
-            .Where(path => !string.IsNullOrWhiteSpace(path) && Directory.Exists(System.IO.Path.Combine(path, "database")))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
+        Assert.Equal("com.terribleturtle.vitalstim", metadata.ModGuid);
+        Assert.Equal("VitalStim", metadata.Name);
+        Assert.Equal("TerribleTurtle", metadata.Author);
+        Assert.Equal("MIT", metadata.License);
+        Assert.Equal(VitalStimConstants.ModUrl, metadata.Url);
+        Assert.False(metadata.HasPrepatcher);
+        Assert.Null(metadata.ModDependencies);
+
+#if SPT41
+        const string expectedVersion = "1.0.0";
+        const string expectedRange = "~4.1.0";
+        const int expectedSptCoreMajor = 4;
+#else
+        const string expectedVersion = "2.0.0";
+        const string expectedRange = "~5.0.0";
+        const int expectedSptCoreMajor = 5;
+#endif
+
+        Assert.Equal(new SemanticVersioning.Version(expectedVersion), metadata.Version);
+        Assert.Equal(new SemanticVersioning.Range(expectedRange), metadata.SptVersion);
+
+        Assembly modAssembly = typeof(ModMetadata).Assembly;
+        Version? asmVersion = modAssembly.GetName().Version;
+        Assert.NotNull(asmVersion);
+        Assert.Equal($"{expectedVersion}.0", asmVersion.ToString());
+
+        AssemblyName sptCoreRef = Assert.Single(
+            modAssembly.GetReferencedAssemblies(),
+            reference => string.Equals(reference.Name, "SPTarkov.Server.Core", StringComparison.Ordinal));
+        Assert.NotNull(sptCoreRef.Version);
+        Assert.Equal(expectedSptCoreMajor, sptCoreRef.Version.Major);
+
+        // Forge DllMetadataReader scans ModMetadata..ctor IL for ldstr (0x72) string literals.
+        ConstructorInfo ctor = Assert.Single(typeof(ModMetadata).GetConstructors(BindingFlags.Public | BindingFlags.Instance), c => c.GetParameters().Length == 0);
+        byte[]? il = ctor.GetMethodBody()?.GetILAsByteArray();
+        Assert.NotNull(il);
+        Assert.Contains((byte)0x72, il);
+    }
+
+    [Fact]
+    public void LiveSptData_VerifiesDonorStimInjectorCaseHandbookEconomyBuffsCraftsAndLabsLoot()
+    {
+        List<string> availableDirs = DiscoverLiveSptDataDirectories();
+        if (string.Equals(Environment.GetEnvironmentVariable("SPT_REQUIRE_LIVE_DATA"), "1", StringComparison.Ordinal))
+        {
+            Assert.True(availableDirs.Count >= 2, $"Expected >= 2 live SPT_Data directories (SPT 5.0 + SPT 4.1), found {availableDirs.Count}.");
+        }
 
         if (availableDirs.Count == 0)
         {
@@ -238,8 +281,15 @@ public sealed class VitalStimRegistrationTests
 
         foreach (string sptDataDir in availableDirs)
         {
-            string itemsPath = System.IO.Path.Combine(sptDataDir, "database", "templates", "items.json");
-            string handbookPath = System.IO.Path.Combine(sptDataDir, "database", "templates", "handbook.json");
+            string dbDir = System.IO.Path.Combine(sptDataDir, "database");
+            string itemsPath = System.IO.Path.Combine(dbDir, "templates", "items.json");
+            string handbookPath = System.IO.Path.Combine(dbDir, "templates", "handbook.json");
+            string pricesPath = System.IO.Path.Combine(dbDir, "templates", "prices.json");
+            string globalsPath = System.IO.Path.Combine(dbDir, "globals.json");
+            string therapistBasePath = System.IO.Path.Combine(dbDir, "traders", VitalStimConstants.TherapistTraderId, "base.json");
+            string productionPath = System.IO.Path.Combine(dbDir, "hideout", "production.json");
+            string labStaticLootPath = System.IO.Path.Combine(dbDir, "locations", "laboratory", "staticLoot.json");
+            string labLooseLootPath = System.IO.Path.Combine(dbDir, "locations", "laboratory", "looseLoot.json");
 
             using JsonDocument itemsDoc = JsonDocument.Parse(File.ReadAllText(itemsPath));
             JsonElement root = itemsDoc.RootElement;
@@ -285,6 +335,161 @@ public sealed class VitalStimRegistrationTests
                 .EnumerateArray()
                 .Any(c => c.GetProperty("Id").GetString() == VitalStimConstants.HandbookInjectorsParentId);
             Assert.True(hasCategory);
+
+            // Therapist sellback cannot exceed Therapist buy price (anti-arbitrage guarantee).
+            using JsonDocument therapistDoc = JsonDocument.Parse(File.ReadAllText(therapistBasePath));
+            int minBuyPriceCoef = therapistDoc.RootElement
+                .GetProperty("loyaltyLevels")
+                .EnumerateArray()
+                .Min(level => level.GetProperty("buy_price_coef").GetInt32());
+            double maxSellbackRoubles = defaults.HandbookPriceRoubles * ((100.0 - minBuyPriceCoef) / 100.0);
+            Assert.True(
+                maxSellbackRoubles < defaults.TherapistPriceRoubles,
+                $"Expected Therapist sellback ({maxSellbackRoubles}) < buy price ({defaults.TherapistPriceRoubles}) in {sptDataDir}.");
+
+            // Flea market anchor templates must have positive prices.
+            using JsonDocument pricesDoc = JsonDocument.Parse(File.ReadAllText(pricesPath));
+            Assert.True(pricesDoc.RootElement.TryGetProperty(VitalStimConstants.PropitalTemplateId, out JsonElement propitalPrice));
+            Assert.True(propitalPrice.GetDouble() > 0);
+            Assert.True(pricesDoc.RootElement.TryGetProperty(VitalStimConstants.CmsTemplateId, out JsonElement cmsPrice));
+            Assert.True(cmsPrice.GetDouble() > 0);
+
+            // globals.json must keep the Stimulator.Buffs schema and never collide with Buffs_VitalStim.
+            using JsonDocument globalsDoc = JsonDocument.Parse(File.ReadAllText(globalsPath));
+            JsonElement buffsObj = globalsDoc.RootElement
+                .GetProperty("config")
+                .GetProperty("Health")
+                .GetProperty("Effects")
+                .GetProperty("Stimulator")
+                .GetProperty("Buffs");
+            Assert.False(buffsObj.TryGetProperty(VitalStimConstants.BuffKey, out _));
+            HashSet<string> vanillaBuffTypes = buffsObj
+                .EnumerateObject()
+                .SelectMany(prop => prop.Value.EnumerateArray())
+                .Select(entry => entry.GetProperty("BuffType").GetString() ?? string.Empty)
+                .ToHashSet(StringComparer.Ordinal);
+            foreach (StimulatorBuffModel customBuff in VitalStimRegistrar.BuildStimulatorBuffs(defaults))
+            {
+                Assert.Contains(customBuff.BuffType, vanillaBuffTypes);
+            }
+
+            // Hideout production recipes must not collide with MedstationRecipeId.
+            using JsonDocument prodDoc = JsonDocument.Parse(File.ReadAllText(productionPath));
+            bool recipeCollision = prodDoc.RootElement
+                .GetProperty("recipes")
+                .EnumerateArray()
+                .Any(r => r.TryGetProperty("_id", out JsonElement idEl) && idEl.GetString() == VitalStimConstants.MedstationRecipeId);
+            Assert.False(recipeCollision);
+
+            // Real The Lab static & loose loot tables must contain donor SJ12 / Propital spawns so loot injection matches real pools.
+            string labStaticRaw = File.ReadAllText(labStaticLootPath);
+            string labLooseRaw = File.ReadAllText(labLooseLootPath);
+            Assert.Contains(VitalStimConstants.DonorStimTemplateId, labStaticRaw, StringComparison.Ordinal);
+            Assert.Contains(VitalStimConstants.PropitalTemplateId, labStaticRaw, StringComparison.Ordinal);
+            Assert.Contains(VitalStimConstants.DonorStimTemplateId, labLooseRaw, StringComparison.Ordinal);
+
+            using JsonDocument labStaticDoc = JsonDocument.Parse(labStaticRaw);
+            Dictionary<MongoId, StaticLootDetails> parsedStatic = [];
+            foreach (JsonProperty containerProp in labStaticDoc.RootElement.EnumerateObject())
+            {
+                if (!MongoId.IsValidMongoId(containerProp.Name)
+                    || !containerProp.Value.TryGetProperty("itemDistribution", out JsonElement distArray))
+                {
+                    continue;
+                }
+
+                List<ItemDistribution> items = [];
+                foreach (JsonElement distEntry in distArray.EnumerateArray())
+                {
+                    string? tpl = distEntry.GetProperty("tpl").GetString();
+                    float prob = (float)distEntry.GetProperty("relativeProbability").GetDouble();
+                    if (!string.IsNullOrWhiteSpace(tpl) && MongoId.IsValidMongoId(tpl))
+                    {
+                        items.Add(new ItemDistribution { Tpl = new MongoId(tpl), RelativeProbability = prob });
+                    }
+                }
+
+                parsedStatic[new MongoId(containerProp.Name)] = new StaticLootDetails { ItemDistribution = items };
+            }
+
+            int injectedContainers = VitalStimRegistrar.ApplyStaticLootSpawns(parsedStatic, defaults);
+            Assert.True(injectedContainers > 0, $"Expected > 0 Labs static containers matched in {sptDataDir}.");
         }
+    }
+
+    private static List<string> DiscoverLiveSptDataDirectories()
+    {
+        List<string> rawCandidates = [];
+
+        foreach (string envVar in new[] { "SPT5_DATA_DIR", "SPT4_DATA_DIR", "SPT_DATA_DIR", "SPT_DATA_PATH", "SPT5_DIR", "SPT4_DIR", "SPT_DIR" })
+        {
+            string? val = Environment.GetEnvironmentVariable(envVar);
+            if (!string.IsNullOrWhiteSpace(val))
+            {
+                rawCandidates.Add(val.Trim());
+            }
+        }
+
+        string repoRoot = FindRepoRoot();
+        string dotEnvPath = System.IO.Path.Combine(repoRoot, ".env");
+        if (File.Exists(dotEnvPath))
+        {
+            foreach (string rawLine in File.ReadAllLines(dotEnvPath))
+            {
+                string line = rawLine.Trim();
+                if (line.Length == 0 || line.StartsWith('#'))
+                {
+                    continue;
+                }
+
+                int eqIndex = line.IndexOf('=', StringComparison.Ordinal);
+                if (eqIndex <= 0)
+                {
+                    continue;
+                }
+
+                string key = line[..eqIndex].Trim();
+                string val = line[(eqIndex + 1)..].Trim().Trim('"', '\'');
+                if (val.Length > 0 && key is "SPT5_DATA_DIR" or "SPT4_DATA_DIR" or "SPT_DATA_DIR" or "SPT_DATA_PATH" or "SPT5_DIR" or "SPT4_DIR" or "SPT_DIR")
+                {
+                    rawCandidates.Add(val);
+                }
+            }
+        }
+
+        List<string> resolved = [];
+        foreach (string candidate in rawCandidates)
+        {
+            string directDb = System.IO.Path.Combine(candidate, "database");
+            if (Directory.Exists(directDb))
+            {
+                resolved.Add(System.IO.Path.GetFullPath(candidate));
+                continue;
+            }
+
+            string runtimeData = System.IO.Path.Combine(candidate, "SPT_Runtime", "SPT_Data");
+            if (Directory.Exists(System.IO.Path.Combine(runtimeData, "database")))
+            {
+                resolved.Add(System.IO.Path.GetFullPath(runtimeData));
+            }
+        }
+
+        return resolved.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    private static string FindRepoRoot()
+    {
+        DirectoryInfo? current = new(AppContext.BaseDirectory);
+        while (current is not null)
+        {
+            if (File.Exists(System.IO.Path.Combine(current.FullName, "VitalStim.slnx")))
+            {
+                return current.FullName;
+            }
+
+            current = current.Parent;
+        }
+
+        throw new DirectoryNotFoundException($"Could not locate VitalStim.slnx above '{AppContext.BaseDirectory}'.");
     }
 }

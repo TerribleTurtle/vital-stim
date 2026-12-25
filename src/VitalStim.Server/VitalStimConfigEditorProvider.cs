@@ -29,7 +29,9 @@ public sealed class VitalStimConfigEditorProvider(
             RuntimeType = typeof(VitalStimConfig),
             FilePath = configState.ConfigFilePath,
             FileName = VitalStimConstants.ConfigFileName,
+#if !SPT41
             UsePresets = false,
+#endif
             LoadFromDiskAsync = LoadFromDiskAsync,
             SaveToDiskAsync = SaveToDiskAsync,
             ApplyToRuntimeAsync = ApplyToRuntimeAsync,

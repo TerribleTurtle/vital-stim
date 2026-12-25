@@ -1,0 +1,56 @@
+name: Bug Report
+description: Report a bug, unexpected injector behavior, or mod conflict in Vital Stim.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Include your SPT version, mod version, and any `[VitalStim]` lines from your server console so we can reproduce the issue.
+
+  - type: input
+    id: spt-version
+    attributes:
+      label: SPT Version
+      description: Shown in your SPT Launcher or SPT.Server window title (e.g. 5.0.0 or 4.1.7).
+      placeholder: "5.0.0"
+    validations:
+      required: true
+
+  - type: input
+    id: mod-version
+    attributes:
+      label: Vital Stim Version
+      placeholder: "2.0.0"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Setup
+      description: Vital Stim installs on the SPT server only.
+      options:
+        - Standalone Vital Stim (Solo SPT)
+        - Vital Stim + Vital Surgery (Solo SPT)
+        - FIKA Co-op (Server Host)
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What Happened & Steps to Reproduce
+      description: Which limb was destroyed, how was the injector triggered (hotbar, right-click, drag-and-drop), and what other medical or economy mods are installed?
+      placeholder: "e.g. Used SURG via hotbar with a blacked right arm on Customs..."
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Server Console Log & Edited Config (Optional)
+      description: Paste any `[VitalStim]` lines from your server console (or `SPT_Runtime/user/logs/spt/spt*.log`) and any edited `config.json` settings.
+      render: text
+    validations:
+      required: false

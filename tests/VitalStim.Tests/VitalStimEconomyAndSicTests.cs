@@ -7,9 +7,13 @@ using SPTarkov.Server.Core.Models.Eft.Common.Tables;
 using SPTarkov.Server.Core.Models.Eft.Hideout;
 using SPTarkov.Server.Core.Models.Enums.Hideout;
 using SPTarkov.Server.Core.Models.Spt.Tables;
-using SPTarkov.Server.Core.Models.Spt.Tables.Globals;
 using SPTarkov.Server.Web.Models.Configs;
 using VitalStim.Server;
+#if SPT41
+using StimulatorBuffModel = SPTarkov.Server.Core.Models.Spt.Tables.Buff;
+#else
+using StimulatorBuffModel = SPTarkov.Server.Core.Models.Spt.Tables.Globals.StimulatorBuff;
+#endif
 
 namespace VitalStim.Tests;
 
@@ -131,6 +135,7 @@ public sealed class VitalStimEconomyAndSicTests
         Assert.True(VitalStimRegistrar.ConfigureMedstationCraft(hideoutTable, config));
         Assert.True(VitalStimRegistrar.ConfigureMedstationCraft(hideoutTable, config with { MedstationLevel = 3, CraftOutputCount = 1 }));
 
+        Assert.NotNull(hideoutTable.Production.Recipes);
         HideoutProduction recipe = Assert.Single(hideoutTable.Production.Recipes);
         Assert.Equal(new MongoId(VitalStimConstants.MedstationRecipeId), recipe.Id);
         Assert.Equal(HideoutAreas.MedStation, recipe.AreaType);
@@ -138,6 +143,7 @@ public sealed class VitalStimEconomyAndSicTests
         Assert.Equal(1, recipe.Count);
         Assert.Equal(3600, recipe.ProductionTime);
 
+        Assert.NotNull(recipe.Requirements);
         Requirement areaReq = Assert.Single(recipe.Requirements, r => r.Type == "Area");
         Assert.Equal((int)HideoutAreas.MedStation, areaReq.AreaType);
         Assert.Equal(3, areaReq.RequiredLevel);
@@ -248,6 +254,24 @@ public sealed class VitalStimEconomyAndSicTests
     }
 
     [Fact]
+    public void ShouldHookLocationLoot_SkipsNonExtractiveGroundZeroTutorialAndNonRaidMaps()
+    {
+        Assert.False(VitalStimRegistrar.ShouldHookLocationLoot(null));
+        Assert.False(VitalStimRegistrar.ShouldHookLocationLoot(""));
+        Assert.False(VitalStimRegistrar.ShouldHookLocationLoot("sandbox_start"));
+        Assert.False(VitalStimRegistrar.ShouldHookLocationLoot("Sandbox_start"));
+        Assert.False(VitalStimRegistrar.ShouldHookLocationLoot("develop"));
+        Assert.False(VitalStimRegistrar.ShouldHookLocationLoot("hideout"));
+        Assert.False(VitalStimRegistrar.ShouldHookLocationLoot("terminal_ui"));
+
+        Assert.True(VitalStimRegistrar.ShouldHookLocationLoot("laboratory"));
+        Assert.True(VitalStimRegistrar.ShouldHookLocationLoot("laboratory_dark"));
+        Assert.True(VitalStimRegistrar.ShouldHookLocationLoot("sandbox"));
+        Assert.True(VitalStimRegistrar.ShouldHookLocationLoot("sandbox_high"));
+        Assert.True(VitalStimRegistrar.ShouldHookLocationLoot("tarkovstreets"));
+    }
+
+    [Fact]
     public void LootSpawns_SkippedWhenDisabledOrInSafeUninstallMode()
     {
         Dictionary<MongoId, StaticLootDetails> staticLoot = new()
@@ -346,7 +370,9 @@ public sealed class VitalStimEconomyAndSicTests
             Assert.Equal(VitalStimConstants.SicConfigId, registration.Id);
             Assert.Equal(VitalStimConstants.SicDisplayName, registration.DisplayName);
             Assert.Equal(typeof(VitalStimConfig), registration.RuntimeType);
+#if !SPT41
             Assert.False(registration.UsePresets);
+#endif
 
             VitalStimConfig updated = new()
             {
@@ -366,6 +392,7 @@ public sealed class VitalStimEconomyAndSicTests
             Assert.Equal(30000, templateTable.Handbook.Items[0].Price);
             Assert.Equal(54000, templateTable.Prices[itemId]);
             Assert.Equal(4, therapist.Assort.LoyalLevelItems[new MongoId(VitalStimConstants.TherapistAssortItemId)]);
+            Assert.NotNull(hideoutTable.Production.Recipes);
             Assert.Single(hideoutTable.Production.Recipes);
 
             // Toggling SafeUninstallMode live removes Therapist offer and Medstation craft while keeping item template.
@@ -425,7 +452,8 @@ public sealed class VitalStimEconomyAndSicTests
         object effects = RuntimeHelpers.GetUninitializedObject(health.GetType().GetProperty("Effects")!.PropertyType);
         object stimulator = RuntimeHelpers.GetUninitializedObject(effects.GetType().GetProperty("Stimulator")!.PropertyType);
 
-        SetInitProperty(stimulator, "Buffs", new Dictionary<string, List<StimulatorBuff>>());
+        object buffsDict = Activator.CreateInstance(stimulator.GetType().GetProperty("Buffs")!.PropertyType)!;
+        SetInitProperty(stimulator, "Buffs", buffsDict);
         SetInitProperty(effects, "Stimulator", stimulator);
         SetInitProperty(health, "Effects", effects);
         SetInitProperty(config, "Health", health);

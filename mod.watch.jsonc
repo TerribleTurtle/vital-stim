@@ -1,0 +1,34 @@
+{
+  "$schema": "https://raw.githubusercontent.com/TerribleTurtle/spt-data-diff/main/schemas/watch-profile.v2.schema.json",
+  "schemaVersion": 2,
+  // Mod source directories scanned for 24-hex MongoId references.
+  // Omitting "excludeDirs" keeps defaults: .*, bin, obj, dist, node_modules, schemas, tools, tests, *Tests*.
+  "scanDirs": ["."],
+  // Monitor Stimulator and Medical (surgery kits) subtrees across SPT updates.
+  "watchedParents": ["Stimulator", "Medical"],
+  // Explicit vanilla IDs referenced for balance baseline, Injector Case compatibility, and future craft checks.
+  "watchedIds": [
+    "5d02778e86f774203e7dedbe",
+    "5d02797c86f774203f38e30a",
+    "619cbf7d23893217ec30b689",
+    "5c0e530286f7747fa1419862"
+  ],
+  // Mod-owned deterministic 24-hex MongoIds defined in src/VitalStim.Server/VitalStimConstants.cs.
+  "ignoredIds": [
+    "694e766974616c7374696d01",
+    "694e766974616c7374696d02"
+  ],
+  "watchedProps": [
+    "MaxHpResource",
+    "medUseTime",
+    "StimulatorBuffs",
+    "effects_damage",
+    "BackgroundColor",
+    "Prefab",
+    "UsePrefab",
+    "Grids"
+  ],
+  "watchedConfigs": [
+    "ragfair.json"
+  ]
+}

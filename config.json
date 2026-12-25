@@ -1,0 +1,22 @@
+{
+  "enabled": true,
+  "maxHpResource": 1,
+  "useTimeSeconds": 2.0,
+  "healthPenaltyMin": 15,
+  "healthPenaltyMax": 30,
+  "backgroundColor": "violet",
+  "enableStimulatorBuffs": true,
+  "regenHealthRatePerSecond": 1.5,
+  "regenDurationSeconds": 10,
+  "debuffDelaySeconds": 20,
+  "tremorDurationSeconds": 30,
+  "energyDrainPerSecond": -0.5,
+  "hydrationDrainPerSecond": -0.5,
+  "drainDurationSeconds": 20,
+  "handbookPriceRoubles": 25000,
+  "fleaPriceRoubles": 50000,
+  "addTherapistOffer": true,
+  "therapistPriceRoubles": 50000,
+  "therapistLoyaltyLevel": 1,
+  "therapistBuyLimit": 3
+}

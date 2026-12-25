@@ -1,4 +1,6 @@
 <Solution>
+  <Project Path="src/VitalStim.Client.Core/VitalStim.Client.Core.csproj" />
+  <Project Path="src/VitalStim.Client/VitalStim.Client.csproj" />
   <Project Path="src/VitalStim.Server/VitalStim.Server.csproj" />
   <Project Path="tests/VitalStim.Tests/VitalStim.Tests.csproj" />
 </Solution>

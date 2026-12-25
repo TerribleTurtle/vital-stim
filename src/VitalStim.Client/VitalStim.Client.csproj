@@ -1,0 +1,97 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework Condition="'$(SptTarget)' == 'Spt50'">net10.0</TargetFramework>
+    <TargetFramework Condition="'$(SptTarget)' == 'Spt41'">netstandard2.1</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>VitalStim.Client</RootNamespace>
+    <AssemblyName>VitalStim.Client</AssemblyName>
+    <OutputType>Library</OutputType>
+    <Version>$(VitalStimTrackVersion)</Version>
+    <AssemblyVersion>$(VitalStimTrackVersion).0</AssemblyVersion>
+    <FileVersion>$(VitalStimTrackVersion).0</FileVersion>
+    <Authors>TerribleTurtle</Authors>
+    <Product>Vital Stim</Product>
+    <Copyright>Copyright (c) 2026 TerribleTurtle</Copyright>
+    <OutputPath Condition="'$(Configuration)' == 'Release'">..\..\dist\$(SptTarget)\BepInEx\plugins\VitalStim\</OutputPath>
+    <OutputPath Condition="'$(Configuration)' != 'Release'">bin\$(SptTarget)\$(Configuration)\</OutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+    <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
+    <DebugSymbols Condition="'$(Configuration)' == 'Release'">false</DebugSymbols>
+
+    <!-- Resolve SPT 4.1 install root from -p:Spt4Dir, untracked *.csproj.user, SPT4_DIR env var, or repo .env -->
+    <Spt4Dir Condition="'$(SptTarget)' == 'Spt41' and '$(Spt4Dir)' == '' and '$(SPT4_DIR)' != ''">$(SPT4_DIR)</Spt4Dir>
+    <_RepoDotEnvPath>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\..\.env'))</_RepoDotEnvPath>
+    <Spt4Dir Condition="'$(SptTarget)' == 'Spt41' and '$(Spt4Dir)' == '' and Exists('$(_RepoDotEnvPath)')">$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(_RepoDotEnvPath)')), '(?m)^\s*SPT4_DIR\s*=\s*(.+?)\s*$').Groups[1].Value.Trim().Trim('&quot;').Trim(&quot;&apos;&quot;))</Spt4Dir>
+  </PropertyGroup>
+
+  <Target Name="ValidateSpt4Dir" BeforeTargets="ResolveAssemblyReferences" Condition="'$(SptTarget)' == 'Spt41'">
+    <Error
+      Condition="'$(Spt4Dir)' == ''"
+      Text="Spt4Dir is not configured for SptTarget=Spt41. Set the SPT4_DIR environment variable, repo .env SPT4_DIR, or an untracked VitalStim.Client.csproj.user defining &lt;Spt4Dir&gt;." />
+    <Error
+      Condition="!Exists('$(Spt4Dir)\EscapeFromTarkov_Data\Managed\Assembly-CSharp.dll')"
+      Text="Could not find '$(Spt4Dir)\EscapeFromTarkov_Data\Managed\Assembly-CSharp.dll'. Verify SPT4_DIR points to a valid SPT 4.1.x installation." />
+  </Target>
+
+  <ItemGroup>
+    <ProjectReference Include="..\VitalStim.Client.Core\VitalStim.Client.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(SptTarget)' == 'Spt50'">
+    <Compile Remove="VitalStimClientPlugin.Spt41.cs" />
+    <PackageReference Include="BepInEx.Unity.IL2CPP" Version="6.0.0-be.94">
+      <PrivateAssets>all</PrivateAssets>
+      <ExcludeAssets>runtime</ExcludeAssets>
+    </PackageReference>
+    <PackageReference Include="EscapeFromTushonka.GameLibs" Version="1.3.5.1-48982.8">
+      <PrivateAssets>all</PrivateAssets>
+      <ExcludeAssets>runtime</ExcludeAssets>
+    </PackageReference>
+    <PackageReference Include="SPTushonka.Modules" Version="5.0.0">
+      <PrivateAssets>all</PrivateAssets>
+      <ExcludeAssets>runtime</ExcludeAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(SptTarget)' == 'Spt41'">
+    <Compile Remove="VitalStimClientPlugin.Spt50.cs" />
+    <Reference Include="0Harmony">
+      <HintPath>$(Spt4Dir)\BepInEx\core\0Harmony.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="BepInEx">
+      <HintPath>$(Spt4Dir)\BepInEx\core\BepInEx.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="spt-reflection">
+      <HintPath>$(Spt4Dir)\BepInEx\plugins\spt\spt-reflection.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Assembly-CSharp">
+      <HintPath>$(Spt4Dir)\EscapeFromTarkov_Data\Managed\Assembly-CSharp.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="ItemComponent.Types">
+      <HintPath>$(Spt4Dir)\EscapeFromTarkov_Data\Managed\ItemComponent.Types.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine">
+      <HintPath>$(Spt4Dir)\EscapeFromTarkov_Data\Managed\UnityEngine.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.CoreModule">
+      <HintPath>$(Spt4Dir)\EscapeFromTarkov_Data\Managed\UnityEngine.CoreModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="..\..\LICENSE">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+
+</Project>

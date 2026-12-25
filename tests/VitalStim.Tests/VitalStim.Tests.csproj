@@ -26,6 +26,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\src\VitalStim.Client.Core\VitalStim.Client.Core.csproj" />
     <ProjectReference Include="..\..\src\VitalStim.Server\VitalStim.Server.csproj" />
   </ItemGroup>
 

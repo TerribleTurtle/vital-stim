@@ -15,8 +15,18 @@
   "drainDurationSeconds": 20,
   "handbookPriceRoubles": 25000,
   "fleaPriceRoubles": 50000,
+  "useLiveFleaPriceAnchor": false,
+  "fleaPriceAnchorMultiplier": 0.55,
   "addTherapistOffer": true,
   "therapistPriceRoubles": 50000,
-  "therapistLoyaltyLevel": 1,
-  "therapistBuyLimit": 3
+  "therapistLoyaltyLevel": 3,
+  "therapistBuyLimit": 3,
+  "enableMedstationCraft": true,
+  "medstationLevel": 2,
+  "craftTimeSeconds": 3600,
+  "craftOutputCount": 2,
+  "enableLootSpawns": true,
+  "lootSpawnWeightMultiplier": 0.35,
+  "safeUninstallMode": false,
+  "safeUninstallRefundRoubles": true
 }

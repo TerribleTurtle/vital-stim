@@ -26,6 +26,13 @@ public sealed class VitalStimRegistrationTests
         Assert.True(config.EnableStimulatorBuffs);
         Assert.Equal(25000.0, config.HandbookPriceRoubles);
         Assert.Equal(50000.0, config.FleaPriceRoubles);
+        Assert.False(config.UseLiveFleaPriceAnchor);
+        Assert.Equal(3, config.TherapistLoyaltyLevel);
+        Assert.True(config.EnableMedstationCraft);
+        Assert.Equal(2, config.MedstationLevel);
+        Assert.Equal(2, config.CraftOutputCount);
+        Assert.True(config.EnableLootSpawns);
+        Assert.False(config.SafeUninstallMode);
     }
 
     [Fact]
@@ -106,6 +113,8 @@ public sealed class VitalStimRegistrationTests
         Assert.True(details.AddToFleaPriceDb);
         Assert.False(details.AddToWeaponShelf);
         Assert.Equal("SURG", details.Locales["en"].ShortName);
+        Assert.Contains("stationary", details.Locales["en"].Description, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("full health", details.Locales["en"].Description, StringComparison.OrdinalIgnoreCase);
 
         Assert.NotNull(details.OverrideProperties);
         Assert.Equal(maxHpResource, details.OverrideProperties.MaxHpResource);
@@ -238,6 +247,15 @@ public sealed class VitalStimRegistrationTests
             // Custom IDs must never collide with vanilla templates.
             Assert.False(root.TryGetProperty(VitalStimConstants.VitalStimTemplateId, out _));
             Assert.False(root.TryGetProperty(VitalStimConstants.TherapistAssortItemId, out _));
+            Assert.False(root.TryGetProperty(VitalStimConstants.MedstationRecipeId, out _));
+
+            // Non-durability-cheesable Medstation craft reagents and medical containers must exist.
+            Assert.True(root.TryGetProperty(VitalStimConstants.PropitalTemplateId, out JsonElement propital));
+            Assert.Equal(0, propital.GetProperty("_props").GetProperty("MaxHpResource").GetInt32());
+            Assert.True(root.TryGetProperty(VitalStimConstants.PileOfMedsTemplateId, out _));
+            Assert.True(root.TryGetProperty(VitalStimConstants.DisposableSyringeTemplateId, out _));
+            Assert.True(root.TryGetProperty(VitalStimConstants.MedBoxContainerId, out _));
+            Assert.True(root.TryGetProperty(VitalStimConstants.MedBagContainerId, out _));
 
             // Donor stim (SJ12) must exist under Stimulator parent with clean loot/container prefabs.
             Assert.True(root.TryGetProperty(VitalStimConstants.DonorStimTemplateId, out JsonElement donor));

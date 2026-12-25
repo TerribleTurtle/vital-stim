@@ -1,17 +1,32 @@
 using SPTarkov.Server.Core.Models.Common;
+using SPTarkov.Server.Core.Models.Eft.Common;
 using SPTarkov.Server.Core.Models.Eft.Common.Tables;
+using SPTarkov.Server.Core.Models.Eft.Hideout;
 using SPTarkov.Server.Core.Models.Enums;
+using SPTarkov.Server.Core.Models.Enums.Hideout;
 using SPTarkov.Server.Core.Models.Spt.Mod;
 using SPTarkov.Server.Core.Models.Spt.Tables;
 using SPTarkov.Server.Core.Models.Spt.Tables.Globals;
 
 namespace VitalStim.Server;
 
+public sealed record VitalStimApplySummary(
+    int BuffCount,
+    double ResolvedFleaPrice,
+    bool TherapistOfferActive,
+    bool MedstationCraftActive);
+
 public static class VitalStimRegistrar
 {
-    public static NewItemFromCloneDetails BuildCloneDetails(VitalStimConfig config)
+    public const double MedicalContainerRelativeFactor = 0.20;
+
+    public static NewItemFromCloneDetails BuildCloneDetails(
+        VitalStimConfig config,
+        double? resolvedFleaPrice = null)
     {
         ArgumentNullException.ThrowIfNull(config);
+
+        double fleaPrice = resolvedFleaPrice ?? Math.Max(config.FleaPriceRoubles, config.HandbookPriceRoubles);
 
         return new NewItemFromCloneDetails
         {
@@ -23,7 +38,7 @@ public static class VitalStimRegistrar
             HandbookParentId = VitalStimConstants.HandbookInjectorsParentId,
             HandbookPriceRoubles = config.HandbookPriceRoubles,
             AddToFleaPriceDb = true,
-            FleaPriceRoubles = config.FleaPriceRoubles,
+            FleaPriceRoubles = fleaPrice,
             AddToWeaponShelf = false,
             Locales = new Dictionary<string, LocaleDetails>
             {
@@ -32,9 +47,10 @@ public static class VitalStimRegistrar
                     Name = "Vital Stim surgical injector",
                     ShortName = "SURG",
                     Description =
-                        "Single-use emergency field surgery stimulant injector. Rapidly restores a destroyed limb "
-                        + "under fire at a steep permanent max-HP penalty, followed by a brief micro-regeneration "
-                        + "burst and delayed tremor and metabolic crash.",
+                        "Single-use 2-second stationary emergency surgical stimulant injector. Rapidly restores "
+                        + "a destroyed limb at a steep permanent max-HP penalty, followed by a brief "
+                        + "micro-regeneration burst and delayed hands tremor plus energy and hydration drain. "
+                        + "Consumed on use even at full health while stimulator buffs are enabled.",
                 },
             },
             OverrideProperties = new TemplateItemProperties
@@ -44,19 +60,57 @@ public static class VitalStimRegistrar
                 HpResourceRate = 0,
                 BackgroundColor = config.BackgroundColor,
                 StimulatorBuffs = config.EnableStimulatorBuffs ? VitalStimConstants.BuffKey : string.Empty,
-                EffectsDamage = new Dictionary<DamageEffectType, EffectsDamageProperties>
-                {
-                    [DamageEffectType.DestroyedPart] = new EffectsDamageProperties
-                    {
-                        Delay = 0,
-                        Duration = 0,
-                        FadeOut = 0,
-                        HealthPenaltyMin = config.HealthPenaltyMin,
-                        HealthPenaltyMax = config.HealthPenaltyMax,
-                    },
-                },
+                EffectsDamage = BuildDestroyedPartEffects(config),
             },
         };
+    }
+
+    public static Dictionary<DamageEffectType, EffectsDamageProperties> BuildDestroyedPartEffects(VitalStimConfig config)
+    {
+        ArgumentNullException.ThrowIfNull(config);
+
+        return new Dictionary<DamageEffectType, EffectsDamageProperties>
+        {
+            [DamageEffectType.DestroyedPart] = new EffectsDamageProperties
+            {
+                Delay = 0,
+                Duration = 0,
+                FadeOut = 0,
+                HealthPenaltyMin = config.HealthPenaltyMin,
+                HealthPenaltyMax = config.HealthPenaltyMax,
+            },
+        };
+    }
+
+    public static double ResolveFleaPrice(TemplateTable templateTable, VitalStimConfig config)
+    {
+        ArgumentNullException.ThrowIfNull(templateTable);
+        ArgumentNullException.ThrowIfNull(config);
+
+        double floorPrice = Math.Max(1.0, config.HandbookPriceRoubles);
+        double fallbackPrice = Math.Max(floorPrice, config.FleaPriceRoubles);
+
+        if (!config.UseLiveFleaPriceAnchor || templateTable.Prices is null)
+        {
+            return fallbackPrice;
+        }
+
+        MongoId propitalId = new(VitalStimConstants.PropitalTemplateId);
+        MongoId cmsId = new(VitalStimConstants.CmsTemplateId);
+
+        if (templateTable.Prices.TryGetValue(propitalId, out double propitalPrice)
+            && templateTable.Prices.TryGetValue(cmsId, out double cmsPrice)
+            && propitalPrice > 0
+            && cmsPrice > 0)
+        {
+            double anchored = Math.Round((propitalPrice + cmsPrice) * config.FleaPriceAnchorMultiplier);
+            if (double.IsFinite(anchored) && anchored > 0)
+            {
+                return Math.Max(floorPrice, anchored);
+            }
+        }
+
+        return fallbackPrice;
     }
 
     public static List<StimulatorBuff> BuildStimulatorBuffs(VitalStimConfig config)
@@ -140,6 +194,76 @@ public static class VitalStimRegistrar
         return buffs.Count;
     }
 
+    public static VitalStimApplySummary ApplyRuntimeConfig(
+        GlobalTable globalTable,
+        TemplateTable templateTable,
+        TradersTable tradersTable,
+        HideoutTable hideoutTable,
+        VitalStimConfig config)
+    {
+        ArgumentNullException.ThrowIfNull(globalTable);
+        ArgumentNullException.ThrowIfNull(templateTable);
+        ArgumentNullException.ThrowIfNull(tradersTable);
+        ArgumentNullException.ThrowIfNull(hideoutTable);
+        ArgumentNullException.ThrowIfNull(config);
+
+        int buffCount = RegisterStimulatorBuffs(globalTable, config);
+        double resolvedFleaPrice = ResolveFleaPrice(templateTable, config);
+
+        MongoId itemId = new(VitalStimConstants.VitalStimTemplateId);
+        if (templateTable.Items is not null
+            && templateTable.Items.TryGetValue(itemId, out TemplateItem? item)
+            && item.Properties is not null)
+        {
+            item.Properties.MaxHpResource = config.MaxHpResource;
+            item.Properties.MedUseTime = config.UseTimeSeconds;
+            item.Properties.HpResourceRate = 0;
+            item.Properties.BackgroundColor = config.BackgroundColor;
+            item.Properties.StimulatorBuffs = config.EnableStimulatorBuffs ? VitalStimConstants.BuffKey : string.Empty;
+            item.Properties.EffectsDamage = BuildDestroyedPartEffects(config);
+        }
+
+        if (templateTable.Handbook?.Items is not null)
+        {
+            HandbookItem? handbookEntry = templateTable.Handbook.Items.FirstOrDefault(entry => entry.Id == itemId);
+            if (handbookEntry is not null)
+            {
+                handbookEntry.Price = config.HandbookPriceRoubles;
+            }
+        }
+
+        if (templateTable.Prices is not null)
+        {
+            templateTable.Prices[itemId] = resolvedFleaPrice;
+        }
+
+        bool gameplayActive = config.Enabled && !config.SafeUninstallMode;
+
+        bool therapistActive;
+        if (gameplayActive && config.AddTherapistOffer)
+        {
+            therapistActive = AddTherapistOffer(tradersTable, config);
+        }
+        else
+        {
+            RemoveTherapistOffer(tradersTable);
+            therapistActive = false;
+        }
+
+        bool craftActive;
+        if (gameplayActive && config.EnableMedstationCraft)
+        {
+            craftActive = ConfigureMedstationCraft(hideoutTable, config);
+        }
+        else
+        {
+            RemoveMedstationCraft(hideoutTable);
+            craftActive = false;
+        }
+
+        return new VitalStimApplySummary(buffCount, resolvedFleaPrice, therapistActive, craftActive);
+    }
+
     public static bool AddTherapistOffer(TradersTable tradersTable, VitalStimConfig config)
     {
         ArgumentNullException.ThrowIfNull(tradersTable);
@@ -187,5 +311,325 @@ public static class VitalStimRegistrar
 
         therapist.Assort.LoyalLevelItems[offerId] = config.TherapistLoyaltyLevel;
         return true;
+    }
+
+    public static bool RemoveTherapistOffer(TradersTable tradersTable)
+    {
+        ArgumentNullException.ThrowIfNull(tradersTable);
+
+        Trader? therapist = tradersTable.GetTrader(new MongoId(VitalStimConstants.TherapistTraderId));
+        if (therapist?.Assort is null)
+        {
+            return false;
+        }
+
+        MongoId offerId = new(VitalStimConstants.TherapistAssortItemId);
+        int removedItems = therapist.Assort.Items.RemoveAll(existing => existing.Id == offerId);
+        bool removedBarter = therapist.Assort.BarterScheme.Remove(offerId);
+        bool removedLoyalty = therapist.Assort.LoyalLevelItems.Remove(offerId);
+        return removedItems > 0 || removedBarter || removedLoyalty;
+    }
+
+    /// <summary>
+    /// Adds or updates the Medstation craft using non-durability-cheesable reagents
+    /// (1x Propital + 1x Pile of Meds + 1x Disposable Syringe) so 1/5 CMS recycling is impossible.
+    /// </summary>
+    public static bool ConfigureMedstationCraft(HideoutTable hideoutTable, VitalStimConfig config)
+    {
+        ArgumentNullException.ThrowIfNull(hideoutTable);
+        ArgumentNullException.ThrowIfNull(config);
+
+        if (hideoutTable.Production?.Recipes is null)
+        {
+            return false;
+        }
+
+        MongoId recipeId = new(VitalStimConstants.MedstationRecipeId);
+        hideoutTable.Production.Recipes.RemoveAll(existing => existing.Id == recipeId);
+
+        HideoutProduction recipe = new()
+        {
+            Id = recipeId,
+            AreaType = HideoutAreas.MedStation,
+            ProductionTime = config.CraftTimeSeconds,
+            NeedFuelForAllProductionTime = false,
+            Locked = false,
+            EndProduct = new MongoId(VitalStimConstants.VitalStimTemplateId),
+            Continuous = false,
+            Count = config.CraftOutputCount,
+            ProductionLimitCount = 0,
+            IsEncoded = false,
+            IsCodeProduction = false,
+            Requirements =
+            [
+                new Requirement
+                {
+                    Type = "Area",
+                    AreaType = (int)HideoutAreas.MedStation,
+                    RequiredLevel = config.MedstationLevel,
+                },
+                new Requirement
+                {
+                    Type = "Item",
+                    TemplateId = new MongoId(VitalStimConstants.PropitalTemplateId),
+                    Count = 1,
+                    IsFunctional = false,
+                    IsEncoded = false,
+                    IsSpawnedInSession = false,
+                },
+                new Requirement
+                {
+                    Type = "Item",
+                    TemplateId = new MongoId(VitalStimConstants.PileOfMedsTemplateId),
+                    Count = 1,
+                    IsFunctional = false,
+                    IsEncoded = false,
+                    IsSpawnedInSession = false,
+                },
+                new Requirement
+                {
+                    Type = "Item",
+                    TemplateId = new MongoId(VitalStimConstants.DisposableSyringeTemplateId),
+                    Count = 1,
+                    IsFunctional = false,
+                    IsEncoded = false,
+                    IsSpawnedInSession = false,
+                },
+            ],
+        };
+
+        hideoutTable.Production.Recipes.Add(recipe);
+        return true;
+    }
+
+    public static bool RemoveMedstationCraft(HideoutTable hideoutTable)
+    {
+        ArgumentNullException.ThrowIfNull(hideoutTable);
+
+        if (hideoutTable.Production?.Recipes is null)
+        {
+            return false;
+        }
+
+        MongoId recipeId = new(VitalStimConstants.MedstationRecipeId);
+        return hideoutTable.Production.Recipes.RemoveAll(existing => existing.Id == recipeId) > 0;
+    }
+
+    public static int RegisterLootSpawns(LocationTable locationTable, VitalStimConfigState configState)
+    {
+        ArgumentNullException.ThrowIfNull(locationTable);
+        ArgumentNullException.ThrowIfNull(configState);
+
+        Dictionary<string, Location> locations = locationTable.GetDictionary();
+        int hookedLocations = 0;
+
+        foreach (Location location in locations.Values)
+        {
+            if (location is null)
+            {
+                continue;
+            }
+
+            bool hooked = false;
+            if (location.StaticLoot is not null)
+            {
+                location.StaticLoot.AddTransformer(staticLoot =>
+                {
+                    if (staticLoot is not null)
+                    {
+                        ApplyStaticLootSpawns(staticLoot, configState.Current);
+                    }
+
+                    return staticLoot;
+                });
+                hooked = true;
+            }
+
+            if (location.LooseLoot is not null)
+            {
+                location.LooseLoot.AddTransformer(looseLoot =>
+                {
+                    if (looseLoot is not null)
+                    {
+                        ApplyLooseLootSpawns(looseLoot, configState.Current);
+                    }
+
+                    return looseLoot;
+                });
+                hooked = true;
+            }
+
+            if (hooked)
+            {
+                hookedLocations++;
+            }
+        }
+
+        return hookedLocations;
+    }
+
+    public static int ApplyStaticLootSpawns(
+        Dictionary<MongoId, StaticLootDetails> staticLoot,
+        VitalStimConfig config)
+    {
+        ArgumentNullException.ThrowIfNull(staticLoot);
+        ArgumentNullException.ThrowIfNull(config);
+
+        MongoId vitalStimId = new(VitalStimConstants.VitalStimTemplateId);
+        MongoId donorId = new(VitalStimConstants.DonorStimTemplateId);
+        MongoId propitalId = new(VitalStimConstants.PropitalTemplateId);
+
+        bool shouldSpawn = config.Enabled
+            && !config.SafeUninstallMode
+            && config.EnableLootSpawns
+            && config.LootSpawnWeightMultiplier > 0;
+
+        int addedCount = 0;
+
+        foreach ((MongoId containerId, StaticLootDetails details) in staticLoot)
+        {
+            if (details?.ItemDistribution is null)
+            {
+                continue;
+            }
+
+            List<ItemDistribution> distribution = details.ItemDistribution as List<ItemDistribution>
+                ?? [.. details.ItemDistribution];
+
+            // Strip any prior Vital Stim entry so live re-weighting or disabling stays idempotent.
+            if (distribution.RemoveAll(entry => entry.Tpl == vitalStimId) > 0)
+            {
+                details.ItemDistribution = distribution;
+            }
+
+            if (!shouldSpawn)
+            {
+                continue;
+            }
+
+            ItemDistribution? donorEntry = distribution.FirstOrDefault(entry => entry.Tpl == donorId);
+            if (donorEntry is not null && (donorEntry.RelativeProbability ?? 0) > 0)
+            {
+                float weight = (float)Math.Max(1.0, Math.Round(donorEntry.RelativeProbability!.Value * config.LootSpawnWeightMultiplier));
+                distribution.Add(new ItemDistribution
+                {
+                    Tpl = vitalStimId,
+                    RelativeProbability = weight,
+                });
+                details.ItemDistribution = distribution;
+                addedCount++;
+                continue;
+            }
+
+            if (VitalStimConstants.MedicalContainerIds.Contains(containerId.ToString()))
+            {
+                ItemDistribution? propitalEntry = distribution.FirstOrDefault(entry => entry.Tpl == propitalId);
+                if (propitalEntry is not null && (propitalEntry.RelativeProbability ?? 0) > 0)
+                {
+                    float weight = (float)Math.Max(
+                        1.0,
+                        Math.Round(propitalEntry.RelativeProbability!.Value * MedicalContainerRelativeFactor * config.LootSpawnWeightMultiplier));
+                    distribution.Add(new ItemDistribution
+                    {
+                        Tpl = vitalStimId,
+                        RelativeProbability = weight,
+                    });
+                    details.ItemDistribution = distribution;
+                    addedCount++;
+                }
+            }
+        }
+
+        return addedCount;
+    }
+
+    public static int ApplyLooseLootSpawns(LooseLoot looseLoot, VitalStimConfig config)
+    {
+        ArgumentNullException.ThrowIfNull(looseLoot);
+        ArgumentNullException.ThrowIfNull(config);
+
+        if (looseLoot.Spawnpoints is null)
+        {
+            return 0;
+        }
+
+        MongoId vitalStimId = new(VitalStimConstants.VitalStimTemplateId);
+        MongoId donorId = new(VitalStimConstants.DonorStimTemplateId);
+
+        bool shouldSpawn = config.Enabled
+            && !config.SafeUninstallMode
+            && config.EnableLootSpawns
+            && config.LootSpawnWeightMultiplier > 0;
+
+        int addedCount = 0;
+
+        foreach (Spawnpoint spawnpoint in looseLoot.Spawnpoints)
+        {
+            if (spawnpoint?.Template?.Items is null || spawnpoint.ItemDistribution is null)
+            {
+                continue;
+            }
+
+            List<SptLootItem> items = spawnpoint.Template.Items as List<SptLootItem>
+                ?? [.. spawnpoint.Template.Items];
+            List<LooseLootItemDistribution> distribution = spawnpoint.ItemDistribution as List<LooseLootItemDistribution>
+                ?? [.. spawnpoint.ItemDistribution];
+
+            HashSet<string> removedKeys = items
+                .Where(item => item.Template == vitalStimId && !string.IsNullOrWhiteSpace(item.ComposedKey))
+                .Select(item => item.ComposedKey!)
+                .ToHashSet(StringComparer.Ordinal);
+
+            if (items.RemoveAll(item => item.Template == vitalStimId) > 0)
+            {
+                distribution.RemoveAll(dist =>
+                    !string.IsNullOrWhiteSpace(dist.ComposedKey?.Key) && removedKeys.Contains(dist.ComposedKey.Key));
+                spawnpoint.Template.Items = items;
+                spawnpoint.ItemDistribution = distribution;
+            }
+
+            if (!shouldSpawn)
+            {
+                continue;
+            }
+
+            SptLootItem? donorItem = items.FirstOrDefault(item =>
+                item.Template == donorId && !string.IsNullOrWhiteSpace(item.ComposedKey));
+            if (donorItem is null)
+            {
+                continue;
+            }
+
+            LooseLootItemDistribution? donorDist = distribution.FirstOrDefault(dist =>
+                string.Equals(dist.ComposedKey?.Key, donorItem.ComposedKey, StringComparison.Ordinal));
+            if (donorDist is null || (donorDist.RelativeProbability ?? 0) <= 0)
+            {
+                continue;
+            }
+
+            string newComposedKey = $"{donorItem.ComposedKey}_vitalstim";
+            double weight = Math.Max(1.0, Math.Round(donorDist.RelativeProbability!.Value * config.LootSpawnWeightMultiplier));
+
+            items.Add(new SptLootItem
+            {
+                Id = new MongoId(),
+                Template = vitalStimId,
+                ComposedKey = newComposedKey,
+                ParentId = donorItem.ParentId,
+                SlotId = donorItem.SlotId,
+            });
+
+            distribution.Add(new LooseLootItemDistribution
+            {
+                ComposedKey = new ComposedKey { Key = newComposedKey },
+                RelativeProbability = weight,
+            });
+
+            spawnpoint.Template.Items = items;
+            spawnpoint.ItemDistribution = distribution;
+            addedCount++;
+        }
+
+        return addedCount;
     }
 }

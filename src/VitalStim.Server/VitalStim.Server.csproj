@@ -26,6 +26,12 @@
       <PrivateAssets>all</PrivateAssets>
       <ExcludeAssets>runtime</ExcludeAssets>
     </PackageReference>
+    <PackageReference Include="SPTushonka.Server.Web" Version="$(SptPackageVersion)">
+      <PrivateAssets>all</PrivateAssets>
+      <ExcludeAssets>runtime</ExcludeAssets>
+    </PackageReference>
+    <!-- Host-provided compile-time-only transitive dependency of SPTushonka.Server.Web 5.0.0; never packaged or shipped. -->
+    <NuGetAuditSuppress Include="https://github.com/advisories/GHSA-rqwp-67g9-2w53" />
   </ItemGroup>
 
   <ItemGroup>

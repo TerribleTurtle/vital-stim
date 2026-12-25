@@ -1,0 +1,453 @@
+using System.Runtime.CompilerServices;
+using Microsoft.Extensions.Logging;
+using SPTarkov.Common.Models.Logging;
+using SPTarkov.Server.Core.Models.Common;
+using SPTarkov.Server.Core.Models.Eft.Common;
+using SPTarkov.Server.Core.Models.Eft.Common.Tables;
+using SPTarkov.Server.Core.Models.Eft.Hideout;
+using SPTarkov.Server.Core.Models.Enums.Hideout;
+using SPTarkov.Server.Core.Models.Spt.Tables;
+using SPTarkov.Server.Core.Models.Spt.Tables.Globals;
+using SPTarkov.Server.Web.Models.Configs;
+using VitalStim.Server;
+
+namespace VitalStim.Tests;
+
+public sealed class VitalStimEconomyAndSicTests
+{
+    [Fact]
+    public void ConfigParser_PerFieldSalvage_PreservesValidFieldsWhenSomeHaveWrongTypes()
+    {
+        const string json = """
+        {
+          "enabled": true,
+          "maxHpResource": "not-an-int",
+          "useLiveFleaPriceAnchor": 12345,
+          "backgroundColor": "orange",
+          "therapistLoyaltyLevel": 4,
+          "craftOutputCount": 3,
+          "lootSpawnWeightMultiplier": 0.5
+        }
+        """;
+
+        (VitalStimConfig config, IReadOnlyList<string> warnings) = VitalStimConfigLoader.ParseAndValidate(json);
+
+        Assert.Equal(2, warnings.Count);
+        Assert.Contains(warnings, w => w.Contains("maxHpResource", StringComparison.Ordinal));
+        Assert.Contains(warnings, w => w.Contains("useLiveFleaPriceAnchor", StringComparison.Ordinal));
+
+        // Broken fields fell back to defaults; valid user settings were salvaged.
+        Assert.Equal(1, config.MaxHpResource);
+        Assert.False(config.UseLiveFleaPriceAnchor);
+        Assert.Equal("orange", config.BackgroundColor);
+        Assert.Equal(4, config.TherapistLoyaltyLevel);
+        Assert.Equal(3, config.CraftOutputCount);
+        Assert.Equal(0.5, config.LootSpawnWeightMultiplier);
+    }
+
+    [Fact]
+    public async Task ConfigLoader_SaveAndReloadRoundTrip_PreservesValuesWithZeroWarnings()
+    {
+        string tempDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"vitalstim_cfg_{Guid.NewGuid():N}");
+        string configPath = System.IO.Path.Combine(tempDir, VitalStimConstants.ConfigFileName);
+
+        try
+        {
+            VitalStimConfig custom = new()
+            {
+                TherapistLoyaltyLevel = 4,
+                TherapistBuyLimit = 2,
+                UseLiveFleaPriceAnchor = true,
+                FleaPriceAnchorMultiplier = 0.6,
+                MedstationLevel = 3,
+                CraftOutputCount = 1,
+                LootSpawnWeightMultiplier = 0.25,
+                SafeUninstallMode = true,
+                SafeUninstallRefundRoubles = false,
+            };
+
+            await VitalStimConfigLoader.SaveToFileAsync(configPath, custom);
+            (VitalStimConfig reloaded, IReadOnlyList<string> warnings) = VitalStimConfigLoader.LoadFromFile(configPath);
+
+            Assert.Empty(warnings);
+            Assert.Equal(custom, reloaded);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public void ResolveFleaPrice_RespectsLiveAnchorToggleAndHandbookFloor()
+    {
+        TemplateTable templates = CreateTemplateTable(
+            prices: new Dictionary<MongoId, double>
+            {
+                [new MongoId(VitalStimConstants.PropitalTemplateId)] = 60000,
+                [new MongoId(VitalStimConstants.CmsTemplateId)] = 30000,
+            });
+
+        VitalStimConfig fixedConfig = new()
+        {
+            HandbookPriceRoubles = 25000,
+            FleaPriceRoubles = 50000,
+            UseLiveFleaPriceAnchor = false,
+        };
+        Assert.Equal(50000, VitalStimRegistrar.ResolveFleaPrice(templates, fixedConfig));
+
+        VitalStimConfig anchoredConfig = fixedConfig with
+        {
+            UseLiveFleaPriceAnchor = true,
+            FleaPriceAnchorMultiplier = 0.55,
+        };
+        // (60000 + 30000) * 0.55 = 49500
+        Assert.Equal(49500, VitalStimRegistrar.ResolveFleaPrice(templates, anchoredConfig));
+
+        // Anchored price must never drop below HandbookPriceRoubles.
+        VitalStimConfig lowMultiplierConfig = anchoredConfig with { FleaPriceAnchorMultiplier = 0.1 };
+        Assert.Equal(25000, VitalStimRegistrar.ResolveFleaPrice(templates, lowMultiplierConfig));
+
+        // Missing anchor falls back cleanly to FleaPriceRoubles.
+        TemplateTable emptyPrices = CreateTemplateTable(prices: []);
+        Assert.Equal(50000, VitalStimRegistrar.ResolveFleaPrice(emptyPrices, anchoredConfig));
+    }
+
+    [Fact]
+    public void ConfigureMedstationCraft_IsIdempotentAndAvoidsDurabilityCheeseReagents()
+    {
+        HideoutTable hideoutTable = CreateHideoutTable();
+
+        VitalStimConfig config = new()
+        {
+            MedstationLevel = 2,
+            CraftTimeSeconds = 3600,
+            CraftOutputCount = 2,
+        };
+
+        Assert.True(VitalStimRegistrar.ConfigureMedstationCraft(hideoutTable, config));
+        Assert.True(VitalStimRegistrar.ConfigureMedstationCraft(hideoutTable, config with { MedstationLevel = 3, CraftOutputCount = 1 }));
+
+        HideoutProduction recipe = Assert.Single(hideoutTable.Production.Recipes);
+        Assert.Equal(new MongoId(VitalStimConstants.MedstationRecipeId), recipe.Id);
+        Assert.Equal(HideoutAreas.MedStation, recipe.AreaType);
+        Assert.Equal(new MongoId(VitalStimConstants.VitalStimTemplateId), recipe.EndProduct);
+        Assert.Equal(1, recipe.Count);
+        Assert.Equal(3600, recipe.ProductionTime);
+
+        Requirement areaReq = Assert.Single(recipe.Requirements, r => r.Type == "Area");
+        Assert.Equal((int)HideoutAreas.MedStation, areaReq.AreaType);
+        Assert.Equal(3, areaReq.RequiredLevel);
+
+        List<string> itemReagents = recipe.Requirements
+            .Where(r => r.Type == "Item")
+            .Select(r => r.TemplateId!.Value.ToString())
+            .ToList();
+
+        Assert.Equal(3, itemReagents.Count);
+        Assert.Contains(VitalStimConstants.PropitalTemplateId, itemReagents);
+        Assert.Contains(VitalStimConstants.PileOfMedsTemplateId, itemReagents);
+        Assert.Contains(VitalStimConstants.DisposableSyringeTemplateId, itemReagents);
+        Assert.DoesNotContain(VitalStimConstants.CmsTemplateId, itemReagents);
+
+        Assert.True(VitalStimRegistrar.RemoveMedstationCraft(hideoutTable));
+        Assert.Empty(hideoutTable.Production.Recipes);
+    }
+
+    [Fact]
+    public void LootSpawns_StaticAndLoose_CloneDonorAndMedicalContainersIdempotently()
+    {
+        MongoId labsSportBag = new("578f87a3245977356274f2cb");
+        MongoId medBox = new(VitalStimConstants.MedBoxContainerId);
+
+        Dictionary<MongoId, StaticLootDetails> staticLoot = new()
+        {
+            [labsSportBag] = new StaticLootDetails
+            {
+                ItemDistribution =
+                [
+                    new ItemDistribution
+                    {
+                        Tpl = new MongoId(VitalStimConstants.DonorStimTemplateId),
+                        RelativeProbability = 40,
+                    },
+                ],
+            },
+            [medBox] = new StaticLootDetails
+            {
+                ItemDistribution =
+                [
+                    new ItemDistribution
+                    {
+                        Tpl = new MongoId(VitalStimConstants.PropitalTemplateId),
+                        RelativeProbability = 100,
+                    },
+                ],
+            },
+        };
+
+        LooseLoot looseLoot = new()
+        {
+            Spawnpoints =
+            [
+                new Spawnpoint
+                {
+                    LocationId = "lab_stim_01",
+                    Template = CreateSpawnpointTemplate(
+                        "lab_stim_01",
+                        [
+                            new SptLootItem
+                            {
+                                Id = new MongoId(),
+                                Template = new MongoId(VitalStimConstants.DonorStimTemplateId),
+                                ComposedKey = "sj12_root",
+                            },
+                        ]),
+                    ItemDistribution =
+                    [
+                        new LooseLootItemDistribution
+                        {
+                            ComposedKey = new ComposedKey { Key = "sj12_root" },
+                            RelativeProbability = 20,
+                        },
+                    ],
+                },
+            ],
+        };
+
+        VitalStimConfig config = new() { LootSpawnWeightMultiplier = 0.35 };
+
+        Assert.Equal(2, VitalStimRegistrar.ApplyStaticLootSpawns(staticLoot, config));
+        // Re-applying with same config replaces cleanly without duplicating entries.
+        Assert.Equal(2, VitalStimRegistrar.ApplyStaticLootSpawns(staticLoot, config));
+
+        ItemDistribution sportEntry = Assert.Single(staticLoot[labsSportBag].ItemDistribution!, e => e.Tpl == new MongoId(VitalStimConstants.VitalStimTemplateId));
+        Assert.Equal(14f, sportEntry.RelativeProbability);
+
+        ItemDistribution medBoxEntry = Assert.Single(staticLoot[medBox].ItemDistribution!, e => e.Tpl == new MongoId(VitalStimConstants.VitalStimTemplateId));
+        Assert.Equal(7f, medBoxEntry.RelativeProbability);
+
+        Assert.Equal(1, VitalStimRegistrar.ApplyLooseLootSpawns(looseLoot, config));
+        Assert.Equal(1, VitalStimRegistrar.ApplyLooseLootSpawns(looseLoot, config));
+
+        Spawnpoint sp = Assert.Single(looseLoot.Spawnpoints);
+        SptLootItem clonedLoose = Assert.Single(sp.Template!.Items!, i => i.Template == new MongoId(VitalStimConstants.VitalStimTemplateId));
+        Assert.Equal("sj12_root_vitalstim", clonedLoose.ComposedKey);
+
+        LooseLootItemDistribution looseDist = Assert.Single(sp.ItemDistribution!, d => d.ComposedKey?.Key == "sj12_root_vitalstim");
+        Assert.Equal(7, looseDist.RelativeProbability);
+
+        // Disabling loot spawns strips previously injected entries cleanly.
+        Assert.Equal(0, VitalStimRegistrar.ApplyStaticLootSpawns(staticLoot, config with { EnableLootSpawns = false }));
+        Assert.Equal(0, VitalStimRegistrar.ApplyLooseLootSpawns(looseLoot, config with { SafeUninstallMode = true }));
+        Assert.DoesNotContain(staticLoot[labsSportBag].ItemDistribution!, e => e.Tpl == new MongoId(VitalStimConstants.VitalStimTemplateId));
+        Assert.DoesNotContain(sp.Template!.Items!, i => i.Template == new MongoId(VitalStimConstants.VitalStimTemplateId));
+    }
+
+    [Fact]
+    public void LootSpawns_SkippedWhenDisabledOrInSafeUninstallMode()
+    {
+        Dictionary<MongoId, StaticLootDetails> staticLoot = new()
+        {
+            [new MongoId(VitalStimConstants.MedBoxContainerId)] = new StaticLootDetails
+            {
+                ItemDistribution =
+                [
+                    new ItemDistribution
+                    {
+                        Tpl = new MongoId(VitalStimConstants.DonorStimTemplateId),
+                        RelativeProbability = 50,
+                    },
+                ],
+            },
+        };
+
+        Assert.Equal(0, VitalStimRegistrar.ApplyStaticLootSpawns(staticLoot, new VitalStimConfig { EnableLootSpawns = false }));
+        Assert.Equal(0, VitalStimRegistrar.ApplyStaticLootSpawns(staticLoot, new VitalStimConfig { Enabled = false }));
+        Assert.Equal(0, VitalStimRegistrar.ApplyStaticLootSpawns(staticLoot, new VitalStimConfig { SafeUninstallMode = true }));
+        Assert.Single(staticLoot[new MongoId(VitalStimConstants.MedBoxContainerId)].ItemDistribution!);
+    }
+
+    [Fact]
+    public async Task SicConfigEditorProvider_AppliesLiveRuntimeChangesAndHonorsSafeUninstallToggle()
+    {
+        string tempDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"vitalstim_sic_{Guid.NewGuid():N}");
+        string configPath = System.IO.Path.Combine(tempDir, VitalStimConstants.ConfigFileName);
+
+        try
+        {
+            VitalStimConfigState configState = new();
+            configState.ConfigurePath(configPath);
+
+            GlobalTable globalTable = CreateGlobalTable();
+
+            MongoId itemId = new(VitalStimConstants.VitalStimTemplateId);
+            TemplateTable templateTable = CreateTemplateTable(
+                items: new Dictionary<MongoId, TemplateItem>
+                {
+                    [itemId] = new TemplateItem
+                    {
+                        Id = itemId,
+                        Properties = new TemplateItemProperties(),
+                    },
+                },
+                handbook: new HandbookBase
+                {
+                    Categories = [],
+                    Items =
+                    [
+                        new HandbookItem
+                        {
+                            Id = itemId,
+                            Price = 25000,
+                        },
+                    ],
+                },
+                prices: new Dictionary<MongoId, double>
+                {
+                    [itemId] = 50000,
+                    [new MongoId(VitalStimConstants.PropitalTemplateId)] = 60000,
+                    [new MongoId(VitalStimConstants.CmsTemplateId)] = 30000,
+                });
+
+            Trader therapist = new()
+            {
+                Base = new TraderBase { Id = new MongoId(VitalStimConstants.TherapistTraderId), Name = "Therapist" },
+                Dialogue = [],
+                QuestAssort = [],
+                Assort = new TraderAssort
+                {
+                    Items = [],
+                    BarterScheme = [],
+                    LoyalLevelItems = [],
+                },
+            };
+
+            TradersTable tradersTable = new()
+            {
+                [new MongoId(VitalStimConstants.TherapistTraderId)] = therapist,
+            };
+
+            HideoutTable hideoutTable = CreateHideoutTable();
+
+            NoOpLogger<VitalStimConfigEditorProvider> logger = new();
+            VitalStimConfigEditorProvider provider = new(
+                configState,
+                globalTable,
+                templateTable,
+                tradersTable,
+                hideoutTable,
+                logger);
+
+            ConfigEditorConfigRegistration registration = Assert.Single(provider.GetConfigs());
+            Assert.Equal(VitalStimConstants.SicConfigId, registration.Id);
+            Assert.Equal(VitalStimConstants.SicDisplayName, registration.DisplayName);
+            Assert.Equal(typeof(VitalStimConfig), registration.RuntimeType);
+            Assert.False(registration.UsePresets);
+
+            VitalStimConfig updated = new()
+            {
+                MaxHpResource = 2,
+                TherapistLoyaltyLevel = 4,
+                TherapistPriceRoubles = 65000,
+                UseLiveFleaPriceAnchor = true,
+                FleaPriceAnchorMultiplier = 0.6,
+                HandbookPriceRoubles = 30000,
+                CraftOutputCount = 3,
+            };
+
+            await registration.SaveToDiskAsync!(updated, CancellationToken.None);
+            await registration.OnAppliedToRuntimeAsync!(updated, CancellationToken.None);
+
+            Assert.Equal(2, templateTable.Items[itemId].Properties!.MaxHpResource);
+            Assert.Equal(30000, templateTable.Handbook.Items[0].Price);
+            Assert.Equal(54000, templateTable.Prices[itemId]);
+            Assert.Equal(4, therapist.Assort.LoyalLevelItems[new MongoId(VitalStimConstants.TherapistAssortItemId)]);
+            Assert.Single(hideoutTable.Production.Recipes);
+
+            // Toggling SafeUninstallMode live removes Therapist offer and Medstation craft while keeping item template.
+            VitalStimConfig uninstallConfig = updated with { SafeUninstallMode = true };
+            await registration.OnAppliedToRuntimeAsync!(uninstallConfig, CancellationToken.None);
+
+            Assert.Empty(therapist.Assort.Items);
+            Assert.Empty(hideoutTable.Production.Recipes);
+            Assert.True(templateTable.Items.ContainsKey(itemId));
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
+    private static SpawnpointTemplate CreateSpawnpointTemplate(string id, List<SptLootItem> items)
+    {
+        SpawnpointTemplate template = (SpawnpointTemplate)RuntimeHelpers.GetUninitializedObject(typeof(SpawnpointTemplate));
+        SetInitProperty(template, nameof(SpawnpointTemplate.Id), id);
+        SetInitProperty(template, nameof(SpawnpointTemplate.Items), items);
+        return template;
+    }
+
+    private static TemplateTable CreateTemplateTable(
+        Dictionary<MongoId, TemplateItem>? items = null,
+        HandbookBase? handbook = null,
+        Dictionary<MongoId, double>? prices = null)
+    {
+        TemplateTable table = (TemplateTable)RuntimeHelpers.GetUninitializedObject(typeof(TemplateTable));
+        SetInitProperty(table, nameof(TemplateTable.Items), items ?? []);
+        SetInitProperty(table, nameof(TemplateTable.Handbook), handbook ?? new HandbookBase { Categories = [], Items = [] });
+        SetInitProperty(table, nameof(TemplateTable.Prices), prices ?? []);
+        return table;
+    }
+
+    private static HideoutTable CreateHideoutTable()
+    {
+        HideoutProductionData production = (HideoutProductionData)RuntimeHelpers.GetUninitializedObject(typeof(HideoutProductionData));
+        production.Recipes = [];
+        production.ScavRecipes = [];
+        production.CultistRecipes = [];
+
+        HideoutTable table = (HideoutTable)RuntimeHelpers.GetUninitializedObject(typeof(HideoutTable));
+        SetInitProperty(table, nameof(HideoutTable.Production), production);
+        return table;
+    }
+
+    private static GlobalTable CreateGlobalTable()
+    {
+        GlobalTable table = (GlobalTable)RuntimeHelpers.GetUninitializedObject(typeof(GlobalTable));
+        object config = RuntimeHelpers.GetUninitializedObject(typeof(GlobalTable).GetProperty(nameof(GlobalTable.Configuration))!.PropertyType);
+        object health = RuntimeHelpers.GetUninitializedObject(config.GetType().GetProperty("Health")!.PropertyType);
+        object effects = RuntimeHelpers.GetUninitializedObject(health.GetType().GetProperty("Effects")!.PropertyType);
+        object stimulator = RuntimeHelpers.GetUninitializedObject(effects.GetType().GetProperty("Stimulator")!.PropertyType);
+
+        SetInitProperty(stimulator, "Buffs", new Dictionary<string, List<StimulatorBuff>>());
+        SetInitProperty(effects, "Stimulator", stimulator);
+        SetInitProperty(health, "Effects", effects);
+        SetInitProperty(config, "Health", health);
+        SetInitProperty(table, nameof(GlobalTable.Configuration), config);
+        return table;
+    }
+
+    private static void SetInitProperty(object target, string propertyName, object? value)
+    {
+        target.GetType().GetProperty(propertyName)!.SetValue(target, value);
+    }
+
+    private sealed class NoOpLogger<T> : ISptLogger<T>
+    {
+        public bool IsLogEnabled(LogLevel logLevel) => false;
+        public void Log(LogLevel logLevel, string data, Spectre.Console.Color? textColor = null, Spectre.Console.Color? backgroundColor = null, Exception? ex = null) { }
+        public void LogWithColor(string data, Spectre.Console.Color? textColor = null, Spectre.Console.Color? backgroundColor = null, Exception? ex = null) { }
+        public void Error(string data, Exception? ex = null) { }
+        public void Warning(string data, Exception? ex = null) { }
+        public void Success(string data, Exception? ex = null) { }
+        public void Info(string data, Exception? ex = null) { }
+        public void Debug(string data, Exception? ex = null) { }
+        public void Critical(string data, Exception? ex = null) { }
+    }
+}

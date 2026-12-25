@@ -1,4 +1,6 @@
+using System.Reflection;
 using System.Text.Json;
+using SPTarkov.DI.Annotations;
 
 namespace VitalStim.Server;
 
@@ -7,8 +9,7 @@ public sealed record VitalStimConfig
     public bool Enabled { get; init; } = true;
 
     /// <summary>
-    /// Item use count / MedKit resource pool. Default 1 for single-shot surgical stim;
-    /// set to 0 during Wave 1 spike testing to compare Stimulator-native single-use behavior.
+    /// Item use count / MedKit resource pool. Default 1 for single-shot surgical stim (verified in Wave 1 live spike).
     /// </summary>
     public int MaxHpResource { get; init; } = 1;
 
@@ -48,29 +49,122 @@ public sealed record VitalStimConfig
 
     public double FleaPriceRoubles { get; init; } = 50000.0;
 
+    /// <summary>
+    /// When true, derives the flea market price dynamically from live Propital + CMS prices
+    /// multiplied by <see cref="FleaPriceAnchorMultiplier"/> (falling back to <see cref="FleaPriceRoubles"/>).
+    /// </summary>
+    public bool UseLiveFleaPriceAnchor { get; init; }
+
+    public double FleaPriceAnchorMultiplier { get; init; } = 0.55;
+
     public bool AddTherapistOffer { get; init; } = true;
 
     public double TherapistPriceRoubles { get; init; } = 50000.0;
 
-    public int TherapistLoyaltyLevel { get; init; } = 1;
+    public int TherapistLoyaltyLevel { get; init; } = 3;
 
     public int TherapistBuyLimit { get; init; } = 3;
+
+    public bool EnableMedstationCraft { get; init; } = true;
+
+    public int MedstationLevel { get; init; } = 2;
+
+    public double CraftTimeSeconds { get; init; } = 3600.0;
+
+    public int CraftOutputCount { get; init; } = 2;
+
+    public bool EnableLootSpawns { get; init; } = true;
+
+    public double LootSpawnWeightMultiplier { get; init; } = 0.35;
+
+    public bool SafeUninstallMode { get; init; }
+
+    public bool SafeUninstallRefundRoubles { get; init; } = true;
+}
+
+[Injectable(InjectionType.Singleton)]
+public sealed class VitalStimConfigState
+{
+    private readonly Lock _syncRoot = new();
+    private VitalStimConfig _current = new();
+    private string _configFilePath;
+
+    public VitalStimConfigState()
+    {
+        string modDir = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location)
+            ?? AppContext.BaseDirectory;
+        _configFilePath = Path.Combine(modDir, VitalStimConstants.ConfigFileName);
+    }
+
+    public VitalStimConfig Current
+    {
+        get
+        {
+            lock (_syncRoot)
+            {
+                return _current;
+            }
+        }
+    }
+
+    public string ConfigFilePath
+    {
+        get
+        {
+            lock (_syncRoot)
+            {
+                return _configFilePath;
+            }
+        }
+    }
+
+    public void ConfigurePath(string configFilePath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(configFilePath);
+        lock (_syncRoot)
+        {
+            _configFilePath = configFilePath;
+        }
+    }
+
+    public (VitalStimConfig Config, IReadOnlyList<string> Warnings) Update(VitalStimConfig candidate)
+    {
+        ArgumentNullException.ThrowIfNull(candidate);
+        (VitalStimConfig sanitized, IReadOnlyList<string> warnings) = VitalStimConfigLoader.Sanitize(candidate);
+        lock (_syncRoot)
+        {
+            _current = sanitized;
+        }
+
+        return (sanitized, warnings);
+    }
 }
 
 public static class VitalStimConfigLoader
 {
-    private static readonly JsonSerializerOptions SerializerOptions = new()
+    public static readonly JsonSerializerOptions WriteSerializerOptions = new()
     {
-        PropertyNameCaseInsensitive = true,
-        ReadCommentHandling = JsonCommentHandling.Skip,
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        WriteIndented = true,
+    };
+
+    private static readonly JsonDocumentOptions DocumentOptions = new()
+    {
+        CommentHandling = JsonCommentHandling.Skip,
         AllowTrailingCommas = true,
     };
 
     public static (VitalStimConfig Config, IReadOnlyList<string> Warnings) LoadFromDirectory(string modDirectory)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(modDirectory);
-
         string configPath = Path.Combine(modDirectory, VitalStimConstants.ConfigFileName);
+        return LoadFromFile(configPath);
+    }
+
+    public static (VitalStimConfig Config, IReadOnlyList<string> Warnings) LoadFromFile(string configPath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(configPath);
+
         if (!File.Exists(configPath))
         {
             return (new VitalStimConfig(), [$"Config file not found at '{configPath}'; using defaults."]);
@@ -80,30 +174,108 @@ public static class VitalStimConfigLoader
         return ParseAndValidate(rawJson, configPath);
     }
 
+    public static async Task SaveToFileAsync(
+        string configPath,
+        VitalStimConfig config,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(configPath);
+        ArgumentNullException.ThrowIfNull(config);
+
+        string? directory = Path.GetDirectoryName(configPath);
+        if (!string.IsNullOrWhiteSpace(directory))
+        {
+            Directory.CreateDirectory(directory);
+        }
+
+        string json = JsonSerializer.Serialize(config, WriteSerializerOptions);
+        string tempPath = $"{configPath}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            await File.WriteAllTextAsync(tempPath, json + Environment.NewLine, cancellationToken).ConfigureAwait(false);
+            File.Move(tempPath, configPath, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(tempPath))
+            {
+                File.Delete(tempPath);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Parses JSON with per-field salvage: an invalid value type on one field resets only that field
+    /// to its default and preserves all other valid user settings.
+    /// </summary>
     public static (VitalStimConfig Config, IReadOnlyList<string> Warnings) ParseAndValidate(
         string rawJson,
         string sourceLabel = VitalStimConstants.ConfigFileName)
     {
         List<string> warnings = [];
-        VitalStimConfig? parsed;
+        VitalStimConfig defaults = new();
 
+        JsonDocument doc;
         try
         {
-            parsed = JsonSerializer.Deserialize<VitalStimConfig>(rawJson, SerializerOptions);
+            doc = JsonDocument.Parse(rawJson, DocumentOptions);
         }
         catch (JsonException ex)
         {
             warnings.Add($"Failed to parse '{sourceLabel}' ({ex.Message}); falling back to defaults.");
-            return (new VitalStimConfig(), warnings);
+            return (defaults, warnings);
         }
 
-        if (parsed is null)
+        using (doc)
         {
-            warnings.Add($"'{sourceLabel}' deserialized to null; using defaults.");
-            return (new VitalStimConfig(), warnings);
-        }
+            if (doc.RootElement.ValueKind != JsonValueKind.Object)
+            {
+                warnings.Add($"'{sourceLabel}' root must be a JSON object; falling back to defaults.");
+                return (defaults, warnings);
+            }
 
-        return Sanitize(parsed, warnings);
+            Dictionary<string, JsonElement> fields = new(StringComparer.OrdinalIgnoreCase);
+            foreach (JsonProperty prop in doc.RootElement.EnumerateObject())
+            {
+                fields[prop.Name] = prop.Value;
+            }
+
+            VitalStimConfig parsed = new()
+            {
+                Enabled = ReadBool(fields, "enabled", defaults.Enabled, warnings),
+                MaxHpResource = ReadInt(fields, "maxHpResource", defaults.MaxHpResource, warnings),
+                UseTimeSeconds = ReadDouble(fields, "useTimeSeconds", defaults.UseTimeSeconds, warnings),
+                HealthPenaltyMin = ReadDouble(fields, "healthPenaltyMin", defaults.HealthPenaltyMin, warnings),
+                HealthPenaltyMax = ReadDouble(fields, "healthPenaltyMax", defaults.HealthPenaltyMax, warnings),
+                BackgroundColor = ReadString(fields, "backgroundColor", defaults.BackgroundColor, warnings),
+                EnableStimulatorBuffs = ReadBool(fields, "enableStimulatorBuffs", defaults.EnableStimulatorBuffs, warnings),
+                RegenHealthRatePerSecond = ReadDouble(fields, "regenHealthRatePerSecond", defaults.RegenHealthRatePerSecond, warnings),
+                RegenDurationSeconds = ReadDouble(fields, "regenDurationSeconds", defaults.RegenDurationSeconds, warnings),
+                DebuffDelaySeconds = ReadDouble(fields, "debuffDelaySeconds", defaults.DebuffDelaySeconds, warnings),
+                TremorDurationSeconds = ReadDouble(fields, "tremorDurationSeconds", defaults.TremorDurationSeconds, warnings),
+                EnergyDrainPerSecond = ReadDouble(fields, "energyDrainPerSecond", defaults.EnergyDrainPerSecond, warnings),
+                HydrationDrainPerSecond = ReadDouble(fields, "hydrationDrainPerSecond", defaults.HydrationDrainPerSecond, warnings),
+                DrainDurationSeconds = ReadDouble(fields, "drainDurationSeconds", defaults.DrainDurationSeconds, warnings),
+                HandbookPriceRoubles = ReadDouble(fields, "handbookPriceRoubles", defaults.HandbookPriceRoubles, warnings),
+                FleaPriceRoubles = ReadDouble(fields, "fleaPriceRoubles", defaults.FleaPriceRoubles, warnings),
+                UseLiveFleaPriceAnchor = ReadBool(fields, "useLiveFleaPriceAnchor", defaults.UseLiveFleaPriceAnchor, warnings),
+                FleaPriceAnchorMultiplier = ReadDouble(fields, "fleaPriceAnchorMultiplier", defaults.FleaPriceAnchorMultiplier, warnings),
+                AddTherapistOffer = ReadBool(fields, "addTherapistOffer", defaults.AddTherapistOffer, warnings),
+                TherapistPriceRoubles = ReadDouble(fields, "therapistPriceRoubles", defaults.TherapistPriceRoubles, warnings),
+                TherapistLoyaltyLevel = ReadInt(fields, "therapistLoyaltyLevel", defaults.TherapistLoyaltyLevel, warnings),
+                TherapistBuyLimit = ReadInt(fields, "therapistBuyLimit", defaults.TherapistBuyLimit, warnings),
+                EnableMedstationCraft = ReadBool(fields, "enableMedstationCraft", defaults.EnableMedstationCraft, warnings),
+                MedstationLevel = ReadInt(fields, "medstationLevel", defaults.MedstationLevel, warnings),
+                CraftTimeSeconds = ReadDouble(fields, "craftTimeSeconds", defaults.CraftTimeSeconds, warnings),
+                CraftOutputCount = ReadInt(fields, "craftOutputCount", defaults.CraftOutputCount, warnings),
+                EnableLootSpawns = ReadBool(fields, "enableLootSpawns", defaults.EnableLootSpawns, warnings),
+                LootSpawnWeightMultiplier = ReadDouble(fields, "lootSpawnWeightMultiplier", defaults.LootSpawnWeightMultiplier, warnings),
+                SafeUninstallMode = ReadBool(fields, "safeUninstallMode", defaults.SafeUninstallMode, warnings),
+                SafeUninstallRefundRoubles = ReadBool(fields, "safeUninstallRefundRoubles", defaults.SafeUninstallRefundRoubles, warnings),
+            };
+
+            return Sanitize(parsed, warnings);
+        }
     }
 
     public static (VitalStimConfig Config, IReadOnlyList<string> Warnings) Sanitize(
@@ -113,17 +285,12 @@ public static class VitalStimConfigLoader
         ArgumentNullException.ThrowIfNull(raw);
         List<string> warnings = existingWarnings ?? [];
 
-        int maxHpResource = raw.MaxHpResource;
-        if (maxHpResource < 0)
-        {
-            warnings.Add($"maxHpResource ({maxHpResource}) cannot be negative; clamped to 0.");
-            maxHpResource = 0;
-        }
+        int maxHpResource = ClampInt(raw.MaxHpResource, 0, 100, "maxHpResource", warnings);
 
         double useTime = raw.UseTimeSeconds;
-        if (!double.IsFinite(useTime) || useTime < 0.5)
+        if (!double.IsFinite(useTime) || useTime < 0.5 || useTime > 60.0)
         {
-            warnings.Add($"useTimeSeconds ({useTime}) must be >= 0.5; reset to 2.0.");
+            warnings.Add($"useTimeSeconds ({useTime}) must be within [0.5, 60]; reset to 2.0.");
             useTime = 2.0;
         }
 
@@ -151,22 +318,14 @@ public static class VitalStimConfigLoader
         double drainDuration = ClampFinite(raw.DrainDurationSeconds, 0.0, 600.0, 20.0, "drainDurationSeconds", warnings);
         double handbookPrice = ClampFinite(raw.HandbookPriceRoubles, 1.0, 10_000_000.0, 25000.0, "handbookPriceRoubles", warnings);
         double fleaPrice = ClampFinite(raw.FleaPriceRoubles, 1.0, 10_000_000.0, 50000.0, "fleaPriceRoubles", warnings);
+        double fleaAnchorMultiplier = ClampFinite(raw.FleaPriceAnchorMultiplier, 0.1, 5.0, 0.55, "fleaPriceAnchorMultiplier", warnings);
         double therapistPrice = ClampFinite(raw.TherapistPriceRoubles, 1.0, 10_000_000.0, 50000.0, "therapistPriceRoubles", warnings);
-
-        int loyaltyLevel = raw.TherapistLoyaltyLevel;
-        if (loyaltyLevel is < 1 or > 4)
-        {
-            int clamped = Math.Clamp(loyaltyLevel, 1, 4);
-            warnings.Add($"therapistLoyaltyLevel ({loyaltyLevel}) must be 1..4; clamped to {clamped}.");
-            loyaltyLevel = clamped;
-        }
-
-        int buyLimit = raw.TherapistBuyLimit;
-        if (buyLimit < 0)
-        {
-            warnings.Add($"therapistBuyLimit ({buyLimit}) cannot be negative; clamped to 0.");
-            buyLimit = 0;
-        }
+        int loyaltyLevel = ClampInt(raw.TherapistLoyaltyLevel, 1, 4, "therapistLoyaltyLevel", warnings);
+        int buyLimit = ClampInt(raw.TherapistBuyLimit, 0, 1000, "therapistBuyLimit", warnings);
+        int medstationLevel = ClampInt(raw.MedstationLevel, 1, 3, "medstationLevel", warnings);
+        double craftTime = ClampFinite(raw.CraftTimeSeconds, 60.0, 86400.0, 3600.0, "craftTimeSeconds", warnings);
+        int craftOutputCount = ClampInt(raw.CraftOutputCount, 1, 10, "craftOutputCount", warnings);
+        double lootWeightMultiplier = ClampFinite(raw.LootSpawnWeightMultiplier, 0.0, 5.0, 0.35, "lootSpawnWeightMultiplier", warnings);
 
         VitalStimConfig sanitized = raw with
         {
@@ -184,12 +343,114 @@ public static class VitalStimConfigLoader
             DrainDurationSeconds = drainDuration,
             HandbookPriceRoubles = handbookPrice,
             FleaPriceRoubles = fleaPrice,
+            FleaPriceAnchorMultiplier = fleaAnchorMultiplier,
             TherapistPriceRoubles = therapistPrice,
             TherapistLoyaltyLevel = loyaltyLevel,
             TherapistBuyLimit = buyLimit,
+            MedstationLevel = medstationLevel,
+            CraftTimeSeconds = craftTime,
+            CraftOutputCount = craftOutputCount,
+            LootSpawnWeightMultiplier = lootWeightMultiplier,
         };
 
         return (sanitized, warnings);
+    }
+
+    private static bool ReadBool(
+        Dictionary<string, JsonElement> fields,
+        string name,
+        bool fallback,
+        List<string> warnings)
+    {
+        if (!fields.TryGetValue(name, out JsonElement element))
+        {
+            return fallback;
+        }
+
+        if (element.ValueKind is JsonValueKind.True or JsonValueKind.False)
+        {
+            return element.GetBoolean();
+        }
+
+        warnings.Add($"Field '{name}' expected boolean (got {element.ValueKind}); reset to {fallback}.");
+        return fallback;
+    }
+
+    private static int ReadInt(
+        Dictionary<string, JsonElement> fields,
+        string name,
+        int fallback,
+        List<string> warnings)
+    {
+        if (!fields.TryGetValue(name, out JsonElement element))
+        {
+            return fallback;
+        }
+
+        if (element.ValueKind == JsonValueKind.Number && element.TryGetInt32(out int value))
+        {
+            return value;
+        }
+
+        warnings.Add($"Field '{name}' expected integer (got {element.ValueKind}); reset to {fallback}.");
+        return fallback;
+    }
+
+    private static double ReadDouble(
+        Dictionary<string, JsonElement> fields,
+        string name,
+        double fallback,
+        List<string> warnings)
+    {
+        if (!fields.TryGetValue(name, out JsonElement element))
+        {
+            return fallback;
+        }
+
+        if (element.ValueKind == JsonValueKind.Number && element.TryGetDouble(out double value))
+        {
+            return value;
+        }
+
+        warnings.Add($"Field '{name}' expected number (got {element.ValueKind}); reset to {fallback}.");
+        return fallback;
+    }
+
+    private static string ReadString(
+        Dictionary<string, JsonElement> fields,
+        string name,
+        string fallback,
+        List<string> warnings)
+    {
+        if (!fields.TryGetValue(name, out JsonElement element))
+        {
+            return fallback;
+        }
+
+        if (element.ValueKind == JsonValueKind.String)
+        {
+            return element.GetString() ?? fallback;
+        }
+
+        warnings.Add($"Field '{name}' expected string (got {element.ValueKind}); reset to '{fallback}'.");
+        return fallback;
+    }
+
+    private static int ClampInt(
+        int value,
+        int min,
+        int max,
+        string fieldName,
+        List<string> warnings)
+    {
+        if (value < min || value > max)
+        {
+            int clamped = Math.Clamp(value, min, max);
+            warnings.Add($"{fieldName} ({value}) out of range [{min}, {max}]; clamped to {clamped}.");
+            return clamped;
+        }
+
+        return value;
     }
 
     private static double ClampFinite(

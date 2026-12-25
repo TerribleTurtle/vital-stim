@@ -2,25 +2,25 @@
 
 Adds a single-use `1x1` emergency surgical stimulant injector (`SURG`) for SPT `5.0.x` and SPT `4.1.x`.
 
-The server mod (`SPT_Runtime/user/mods/VitalStim/`) runs 100% standalone with zero custom Unity bundles and zero third-party mod dependencies. Each release also bundles an optional BepInEx client plugin (`BepInEx/plugins/VitalStim/`) that lets you walk while injecting surgical stimulators (sprint, jump, and prone stay blocked), exposes destroyed non-vital limbs in the hold-hotbar limb selector, stops multi-use (`maxHpResource >= 2`) re-injection loops, and fixes SPT `4.1` buff-enabled limb targeting.
+`Vital Stim` ships as a combined **client + server mod** (`SPT_Runtime/user/mods/VitalStim/` + `BepInEx/plugins/VitalStim/`) with zero custom Unity bundles and zero third-party mod dependencies. Install both folders together from the release archive for the full experience: walking while injecting (sprint, jump, and prone stay blocked), hold-hotbar limb selection for destroyed non-vital limbs, multi-use (`maxHpResource >= 2`) loop prevention, and SPT `4.1` buff-enabled limb targeting. The server mod has zero client dependencies and can still run server-only if needed, with documented trade-offs below.
 
 ## Downloads by SPT version
 
 | Your SPT Version | Archive | Notes |
 | :--- | :--- | :--- |
-| SPT `5.0.x` | `VitalStim-2.0.0.zip` | `.NET 10` (`~5.0.0`), standalone server mod with Server Information Center config editor + optional IL2CPP client plugin (walking and limb targeting) |
-| SPT `4.1.x` | `VitalStim-1.0.0.zip` | `.NET 10` (`~4.1.0`), standalone server mod with Server Information Center config editor + optional Mono client plugin (walking and limb targeting) |
+| SPT `5.0.x` | `VitalStim-2.0.0.zip` | `.NET 10` (`~5.0.0`), client + server mod with Server Information Center config editor and IL2CPP client plugin |
+| SPT `4.1.x` | `VitalStim-1.0.0.zip` | `.NET 10` (`~4.1.0`), client + server mod with Server Information Center config editor and Mono client plugin |
 
 ## What it does
 
 `SURG` fits in an Injector Case and fixes one blacked body part in `2` seconds instead of `16` seconds for a CMS kit or `20` seconds for a Surv12. You pay for that speed in permanent max-HP loss and a delayed crash once the fight is over.
 
 - Movement during the 2-second injection:
-  - Server-only (without the optional client plugin): The game locks movement during the `2`-second injection, just like a surgery kit.
-  - With the optional client plugin (`BepInEx/plugins/VitalStim/`): You can walk while injecting surgical stimulators like `SURG` (toggleable in-game via `F12` -> **Vital Stim** -> `Allow Walking While Injecting`, default `true`). Sprinting, jumping, going prone, and crawling remain blocked, standard CMS/Surv12 kits and leg-fracture splints stay stationary, and AI bots always stay on the vanilla path.
+  - With the bundled client plugin (`BepInEx/plugins/VitalStim/`, recommended): You can walk while injecting surgical stimulators like `SURG` (toggleable in-game via `F12` -> **Vital Stim** -> `Allow Walking While Injecting`, default `true`). Sprinting, jumping, going prone, and crawling remain blocked, standard CMS/Surv12 kits and leg-fracture splints stay stationary, and AI bots always stay on the vanilla path.
+  - Server-only (without `BepInEx/plugins/VitalStim/`): The game locks movement during the `2`-second injection, just like a surgery kit.
 - Steeper max-HP cut: Retains `15%` to `30%` of the limb's max HP at Surgery Lv0 (vanilla CMS retains `25%` to `45%`; Surv12 retains `60%` to `72%`).
 - Short regen, delayed crash: Restores the part at `1` HP, runs `+1.5 HP/s` for `10s` (`15 HP` total) so stray chip damage won't black it out right away, then applies `30s` Hands Tremor plus `-10` Energy and `-10` Hydration (`-0.5/s` for `20s`) after a `20s` delay.
-- Targeting and full-health use: Standalone `Vital Stim` restores a blacked **Stomach, arm, or leg** (the game blocks surgery on a blacked **Head** or **Thorax**; repairing Head or Thorax requires a client surgery mod such as [Vital Surgery](https://sp-mod.com/mod/3693/vital-surgery)). Using `SURG` at full health (or when only Head or Thorax is blacked) still consumes a charge (always on SPT `5.0`, and while `enableStimulatorBuffs` is `true` on SPT `4.1`). With the optional client plugin installed, hold-hotbar limb selection (destroyed non-vital limbs only), multi-use (`maxHpResource >= 2`) loop prevention, and the SPT `4.1` buff-enabled targeting fix stay active even if walking is toggled off. If you run server-only on SPT `4.1` without `BepInEx/plugins/VitalStim/`, set `"enableStimulatorBuffs": false` in `config.json` so the game does not redirect surgery to `Head`.
+- Targeting and full-health use: Standalone `Vital Stim` restores a blacked **Stomach, arm, or leg** (the game blocks surgery on a blacked **Head** or **Thorax**; repairing Head or Thorax requires a client surgery mod such as [Vital Surgery](https://sp-mod.com/mod/3693/vital-surgery)). Using `SURG` at full health (or when only Head or Thorax is blacked) still consumes a charge (always on SPT `5.0`, and while `enableStimulatorBuffs` is `true` on SPT `4.1`). With the client plugin installed, hold-hotbar limb selection (destroyed non-vital limbs only), multi-use (`maxHpResource >= 2`) loop prevention, and the SPT `4.1` buff-enabled targeting fix stay active even if walking is toggled off.
 - Economy and loot: Sold by Therapist LL3 for `50,000 RUB` (`3` per restock) with a `25,000 RUB` Handbook value so trader sellback never turns a profit. Craft `2x` at Medstation Lv2 (`1x Propital + 1x Pile of Meds + 1x Disposable Syringe`, `60m`), or find rare spawns in medical containers and high-tier stimulator spots (skipping the Ground Zero tutorial).
 - Vanilla visuals: Clones the `SJ12` injector model and animations with a violet background and `SURG` tag, avoiding custom `.bundle` files and quest-turn-in stimulators.
 
@@ -32,12 +32,12 @@ The server mod (`SPT_Runtime/user/mods/VitalStim/`) runs 100% standalone with ze
    <SPT_Root>/
    ├── BepInEx/
    │   └── plugins/
-   │       └── VitalStim/                  # Optional client plugin (delete for server-only)
+   │       └── VitalStim/                  # Client plugin (recommended for full experience)
    │           ├── LICENSE
    │           ├── VitalStim.Client.Core.dll
    │           └── VitalStim.Client.dll
    └── SPT_Runtime/
-       └── user/mods/VitalStim/            # Required standalone server mod
+       └── user/mods/VitalStim/            # Server mod (can also run server-only; see trade-offs below)
            ├── LICENSE
            ├── VitalStim.dll
            └── config.json
@@ -48,10 +48,17 @@ The server mod (`SPT_Runtime/user/mods/VitalStim/`) runs 100% standalone with ze
    ```
 
 > [!NOTE]
-> Prefer strictly stationary `2`-second surgery? Switch off `Allow Walking While Injecting` in the `F12` menu to stay stationary while keeping hold-hotbar limb selection, multi-use loop prevention, and the SPT `4.1` buff-enabled targeting fix active. You can also delete `BepInEx/plugins/VitalStim/` for strictly server-only play (on SPT `4.1` server-only, set `"enableStimulatorBuffs": false` in `config.json`).
+> Prefer stationary `2`-second surgery? Keep `BepInEx/plugins/VitalStim/` installed and switch off `Allow Walking While Injecting` in `F12` so hold-hotbar limb selection, multi-use loop prevention, and the SPT `4.1` targeting fix remain active.
+
+> [!WARNING]
+> **Running server-only (without `BepInEx/plugins/VitalStim/`):** `SPT_Runtime/user/mods/VitalStim/` has zero client dependencies and loads cleanly on its own, but omitting the client plugin has four side effects:
+> 1. Injections lock movement (stationary, like a CMS/Surv12 kit).
+> 2. Hold-hotbar limb selection is unavailable (use quick-use auto-targeting or Health-screen drag-and-drop instead).
+> 3. Setting `maxHpResource` to `2` or higher causes a re-injection loop when targeting a specific limb via Health-screen drag-and-drop.
+> 4. On **SPT `4.1.x`**, you must set `"enableStimulatorBuffs": false` in `config.json` (disabling regen and debuffs) or vanilla targeting redirects surgery to `Head` and fails to restore blacked limbs.
 
 > [!NOTE]
-> FIKA Co-op: Install `SPT_Runtime/user/mods/VitalStim/` on the SPT server host. The optional `BepInEx/plugins/VitalStim/` client plugin can be installed on player clients (not needed on Headless hosts).
+> FIKA Co-op: Install `SPT_Runtime/user/mods/VitalStim/` on the SPT server host and `BepInEx/plugins/VitalStim/` on player clients (not needed on Headless hosts).
 
 ## Configuration
 

@@ -8,12 +8,14 @@
     1. Selects target track via -Target (Spt50 default -> 2.x.x / ~5.0.0, or Spt41 -> 1.x.x / ~4.1.0).
     2. Validates config.json UTF-8 JSON syntax and required fields.
     3. Verifies bare SemVer, Forge Mod::GUID_REGEX, Directory.Build.props, VitalStimConstants.cs, VitalStimPlugin.cs,
-       README.md, CHANGELOG.md, and .github/ISSUE_TEMPLATE/bug_report.yml version parity.
-    4. Runs Release unit tests (unless -SkipTests or -ZipPath is passed) and performs a clean Release build.
-    5. Verifies compiled VitalStim.dll PE metadata (AssemblyVersion, FileVersion, ProductVersion), SPTarkov.Server.Core
-       assembly reference major version (5 for Spt50, 4 for Spt41), and the exact 3-file SPT_Runtime staging allowlist
-       (rejecting .pdb, .deps.json, .cs, .bundle, and client files).
-    6. Produces and re-verifies an ordinally sorted deterministic POSIX-path VitalStim-<Version>.zip archive.
+       ClientPluginInfo.cs, README.md, CHANGELOG.md, and .github/ISSUE_TEMPLATE/bug_report.yml version parity.
+    4. Runs Release unit tests (unless -SkipTests or -ZipPath is passed) and performs clean Release builds of both
+       VitalStim.Server and the optional VitalStim.Client plugin.
+    5. Verifies compiled PE metadata and track-specific assembly references for VitalStim.dll (server-only, zero client
+       refs), VitalStim.Client.Core.dll, and VitalStim.Client.dll, enforcing the exact 6-file staging allowlist
+       (rejecting .pdb, .deps.json, .cs, and .bundle files).
+    6. Produces and re-verifies an ordinally sorted deterministic POSIX-path VitalStim-<Version>.zip archive containing
+       SPT_Runtime/user/mods/VitalStim/ and optional BepInEx/plugins/VitalStim/.
     7. When not -PackageOnly, verifies clean git state on origin/main and publishes/updates the GitHub Release via gh CLI.
 #>
 param(
@@ -42,6 +44,10 @@ $expectedSptMajor = if ($isSpt41) { 4 } else { 5 }
 $propsPath = [System.IO.Path]::Combine($repoRoot, "Directory.Build.props")
 $slnPath = [System.IO.Path]::Combine($repoRoot, "VitalStim.slnx")
 $csprojPath = [System.IO.Path]::Combine($repoRoot, "src", "VitalStim.Server", "VitalStim.Server.csproj")
+$clientCsprojPath = [System.IO.Path]::Combine($repoRoot, "src", "VitalStim.Client", "VitalStim.Client.csproj")
+$clientPluginInfoPath = [System.IO.Path]::Combine($repoRoot, "src", "VitalStim.Client", "ClientPluginInfo.cs")
+$clientPluginSpt50Path = [System.IO.Path]::Combine($repoRoot, "src", "VitalStim.Client", "VitalStimClientPlugin.Spt50.cs")
+$clientPluginSpt41Path = [System.IO.Path]::Combine($repoRoot, "src", "VitalStim.Client", "VitalStimClientPlugin.Spt41.cs")
 $testCsprojPath = [System.IO.Path]::Combine($repoRoot, "tests", "VitalStim.Tests", "VitalStim.Tests.csproj")
 $constantsPath = [System.IO.Path]::Combine($repoRoot, "src", "VitalStim.Server", "VitalStimConstants.cs")
 $pluginPath = [System.IO.Path]::Combine($repoRoot, "src", "VitalStim.Server", "VitalStimPlugin.cs")
@@ -52,12 +58,17 @@ $changelogPath = [System.IO.Path]::Combine($repoRoot, "CHANGELOG.md")
 $bugReportTemplatePath = [System.IO.Path]::Combine($repoRoot, ".github", "ISSUE_TEMPLATE", "bug_report.yml")
 $distRootPath = [System.IO.Path]::Combine($repoRoot, "dist", $Target)
 $distModPath = [System.IO.Path]::Combine($distRootPath, "SPT_Runtime", "user", "mods", "VitalStim")
+$distClientPath = [System.IO.Path]::Combine($distRootPath, "BepInEx", "plugins", "VitalStim")
 
 $semverPattern = '^(\d+\.\d+\.\d+)$'
 $forgeGuidPattern = '^[a-z0-9-]+(\.[a-z0-9-]+)*$'
 $utf8NoBom = [System.Text.UTF8Encoding]::new($false)
 
-foreach ($requiredPath in @($propsPath, $slnPath, $csprojPath, $testCsprojPath, $constantsPath, $pluginPath, $configPath, $licensePath, $readmePath, $changelogPath, $bugReportTemplatePath)) {
+foreach ($requiredPath in @(
+    $propsPath, $slnPath, $csprojPath, $clientCsprojPath, $clientPluginInfoPath,
+    $clientPluginSpt50Path, $clientPluginSpt41Path, $testCsprojPath, $constantsPath,
+    $pluginPath, $configPath, $licensePath, $readmePath, $changelogPath, $bugReportTemplatePath
+)) {
     if (-not (Test-Path -LiteralPath $requiredPath -PathType Leaf)) {
         throw "Required file not found: '$requiredPath'"
     }
@@ -79,15 +90,16 @@ function Get-TrackVersionFromProps {
     throw "Could not find <VitalStimTrackVersion> for SptTarget '$TrackTarget' in '$propsPath'."
 }
 
-function Get-ConstantsTrackBlock {
+function Get-TrackPreprocessorBlock {
     param(
-        [Parameter(Mandatory = $true)][string]$ConstantsText,
-        [Parameter(Mandatory = $true)][bool]$ForSpt41
+        [Parameter(Mandatory = $true)][string]$SourceText,
+        [Parameter(Mandatory = $true)][bool]$ForSpt41,
+        [Parameter(Mandatory = $true)][string]$SourcePath
     )
 
-    $ifBlock = [regex]::Match($ConstantsText, '(?s)#if\s+SPT41\b(?<spt41>.*?)#else\b(?<spt50>.*?)#endif\b')
+    $ifBlock = [regex]::Match($SourceText, '(?s)#if\s+SPT41\b(?<spt41>.*?)#else\b(?<spt50>.*?)#endif\b')
     if (-not $ifBlock.Success) {
-        throw "Could not locate '#if SPT41 ... #else ... #endif' version block in '$constantsPath'."
+        throw "Could not locate '#if SPT41 ... #else ... #endif' version block in '$SourcePath'."
     }
 
     return $(if ($ForSpt41) { $ifBlock.Groups["spt41"].Value } else { $ifBlock.Groups["spt50"].Value })
@@ -140,7 +152,20 @@ if (-not [string]::IsNullOrWhiteSpace($BumpVersion)) {
     $constantsUpdated = [regex]::Replace($constantsRaw, $constPattern, "`${1}$newVersion`${2}", 1)
     [System.IO.File]::WriteAllText($constantsPath, $constantsUpdated, $utf8NoBom)
 
-    # 3. README.md track archive references (+ Ready banner on Spt50)
+    # 3. ClientPluginInfo.cs (#if SPT41 or #else Version)
+    $clientInfoRaw = [System.IO.File]::ReadAllText($clientPluginInfoPath, [System.Text.Encoding]::UTF8)
+    $clientInfoPattern = if ($isSpt41) {
+        '(?s)(#if\s+SPT41\b.*?public const string Version\s*=\s*")[^"]+(";.*?#else\b)'
+    } else {
+        '(?s)(#else\b.*?public const string Version\s*=\s*")[^"]+(";.*?#endif\b)'
+    }
+    if ($clientInfoRaw -notmatch $clientInfoPattern) {
+        throw "Could not match Version constant for '$Target' in '$clientPluginInfoPath'."
+    }
+    $clientInfoUpdated = [regex]::Replace($clientInfoRaw, $clientInfoPattern, "`${1}$newVersion`${2}", 1)
+    [System.IO.File]::WriteAllText($clientPluginInfoPath, $clientInfoUpdated, $utf8NoBom)
+
+    # 4. README.md track archive references (+ Ready banner on Spt50)
     $readmeRaw = [System.IO.File]::ReadAllText($readmePath, [System.Text.Encoding]::UTF8)
     $escapedOldZip = [regex]::Escape("VitalStim-$oldTrackVersion.zip")
     if ($readmeRaw -notmatch $escapedOldZip) {
@@ -159,7 +184,7 @@ if (-not [string]::IsNullOrWhiteSpace($BumpVersion)) {
     }
     [System.IO.File]::WriteAllText($readmePath, $readmeUpdated, $utf8NoBom)
 
-    # 4. CHANGELOG.md prepend new isolated section
+    # 5. CHANGELOG.md prepend new isolated section
     $firstHeadingMatch = [regex]::Match($existingChangelog, '(?m)^## \[')
     if (-not $firstHeadingMatch.Success) {
         throw "Could not find an existing '## [...]' release heading in '$changelogPath'."
@@ -168,8 +193,8 @@ if (-not [string]::IsNullOrWhiteSpace($BumpVersion)) {
     $newSection = @(
         "## [$newVersion]"
         ""
-        "> SPT ``$sptLineLabel`` (``.NET 10``) · Server-Only · Mid-Wipe Safe"
-        "> Extract ``VitalStim-$newVersion.zip`` into your SPT root folder (the folder containing ``SPT_Runtime/``) so the files land in ``SPT_Runtime/user/mods/VitalStim/``."
+        "> SPT ``$sptLineLabel`` (``.NET 10``) · Standalone Server + Optional Walking Client Plugin · Mid-Wipe Safe"
+        "> Extract ``VitalStim-$newVersion.zip`` into your SPT root folder (the folder containing ``SPT_Runtime/``) so files land in ``SPT_Runtime/user/mods/VitalStim/`` and optional ``BepInEx/plugins/VitalStim/``."
         ""
         "### Changes"
         "<!-- TODO: Replace this line with accurate release notes for $newVersion before packaging -->"
@@ -231,15 +256,16 @@ function Assert-ValidConfigJsonText {
     }
 }
 
-function Assert-ValidVitalStimDll {
+function Assert-ValidAssemblyMetadata {
     param(
         [Parameter(Mandatory = $true)][string]$DllPath,
+        [Parameter(Mandatory = $true)][string]$ExpectedAssemblyName,
         [Parameter(Mandatory = $true)][string]$SourceLabel
     )
 
     $asmName = [System.Reflection.AssemblyName]::GetAssemblyName($DllPath)
-    if ($asmName.Name -ne "VitalStim") {
-        throw "$SourceLabel AssemblyName '$($asmName.Name)' must equal 'VitalStim'."
+    if ($asmName.Name -ne $ExpectedAssemblyName) {
+        throw "$SourceLabel AssemblyName '$($asmName.Name)' must equal '$ExpectedAssemblyName'."
     }
     $builtAsmVersion = $asmName.Version
     if ($null -eq $builtAsmVersion -or "$($builtAsmVersion.Major).$($builtAsmVersion.Minor).$($builtAsmVersion.Build)" -ne $version) {
@@ -254,34 +280,105 @@ function Assert-ValidVitalStimDll {
     if ($builtProductVer -ne $version -and -not $builtProductVer.StartsWith("$version+", [System.StringComparison]::Ordinal)) {
         throw "$SourceLabel ProductVersion '$builtProductVer' does not match '$Target' track version '$version'."
     }
+}
 
+function Get-AssemblyReferenceMap {
+    param(
+        [Parameter(Mandatory = $true)][string]$DllPath
+    )
+
+    $refs = [System.Collections.Generic.Dictionary[string, System.Version]]::new([System.StringComparer]::Ordinal)
     $dllStream = [System.IO.File]::OpenRead($DllPath)
     try {
         $peReader = [System.Reflection.PortableExecutable.PEReader]::new($dllStream)
         try {
             $metaReader = [System.Reflection.Metadata.PEReaderExtensions]::GetMetadataReader($peReader)
-            $foundSptCore = $false
             foreach ($refHandle in $metaReader.AssemblyReferences) {
                 $asmRef = $metaReader.GetAssemblyReference($refHandle)
                 $refName = $metaReader.GetString($asmRef.Name)
-                if ($refName -eq "SPTarkov.Server.Core") {
-                    $foundSptCore = $true
-                    if ($asmRef.Version.Major -ne $expectedSptMajor) {
-                        throw "$SourceLabel references SPTarkov.Server.Core v$($asmRef.Version), expected major version $expectedSptMajor for target '$Target'."
-                    }
-                }
-                if ($refName -match 'BepInEx|UnityEngine|WTT') {
-                    throw "Forbidden client or third-party mod assembly reference '$refName' found in $SourceLabel."
-                }
-            }
-            if (-not $foundSptCore) {
-                throw "$SourceLabel does not reference SPTarkov.Server.Core."
+                $refs[$refName] = $asmRef.Version
             }
         } finally {
             $peReader.Dispose()
         }
     } finally {
         $dllStream.Dispose()
+    }
+
+    return $refs
+}
+
+function Assert-ValidVitalStimDll {
+    param(
+        [Parameter(Mandatory = $true)][string]$DllPath,
+        [Parameter(Mandatory = $true)][string]$SourceLabel
+    )
+
+    Assert-ValidAssemblyMetadata -DllPath $DllPath -ExpectedAssemblyName "VitalStim" -SourceLabel $SourceLabel
+
+    $refs = Get-AssemblyReferenceMap -DllPath $DllPath
+    if (-not $refs.ContainsKey("SPTarkov.Server.Core")) {
+        throw "$SourceLabel does not reference SPTarkov.Server.Core."
+    }
+    $sptCoreVer = $refs["SPTarkov.Server.Core"]
+    if ($sptCoreVer.Major -ne $expectedSptMajor) {
+        throw "$SourceLabel references SPTarkov.Server.Core v$sptCoreVer, expected major version $expectedSptMajor for target '$Target'."
+    }
+    foreach ($refName in $refs.Keys) {
+        if ($refName -match 'BepInEx|UnityEngine|Il2Cpp|WTT|VitalStim\.Client') {
+            throw "Forbidden client or third-party mod assembly reference '$refName' found in $SourceLabel."
+        }
+    }
+}
+
+function Assert-ValidVitalStimClientCoreDll {
+    param(
+        [Parameter(Mandatory = $true)][string]$DllPath,
+        [Parameter(Mandatory = $true)][string]$SourceLabel
+    )
+
+    Assert-ValidAssemblyMetadata -DllPath $DllPath -ExpectedAssemblyName "VitalStim.Client.Core" -SourceLabel $SourceLabel
+
+    $refs = Get-AssemblyReferenceMap -DllPath $DllPath
+    foreach ($refName in $refs.Keys) {
+        if ($refName -match 'BepInEx|UnityEngine|Assembly-CSharp|Il2Cpp|SPTarkov|SPTushonka|WTT') {
+            throw "Pure client core assembly $SourceLabel must not reference '$refName'."
+        }
+    }
+}
+
+function Assert-ValidVitalStimClientDll {
+    param(
+        [Parameter(Mandatory = $true)][string]$DllPath,
+        [Parameter(Mandatory = $true)][string]$SourceLabel
+    )
+
+    Assert-ValidAssemblyMetadata -DllPath $DllPath -ExpectedAssemblyName "VitalStim.Client" -SourceLabel $SourceLabel
+
+    $refs = Get-AssemblyReferenceMap -DllPath $DllPath
+    if (-not $refs.ContainsKey("VitalStim.Client.Core")) {
+        throw "$SourceLabel does not reference VitalStim.Client.Core."
+    }
+    foreach ($refName in $refs.Keys) {
+        if ($refName -match 'SPTarkov\.Server|WTT') {
+            throw "Forbidden server or third-party mod assembly reference '$refName' found in $SourceLabel."
+        }
+    }
+
+    if ($isSpt41) {
+        if (-not $refs.ContainsKey("BepInEx") -or -not $refs.ContainsKey("spt-reflection")) {
+            throw "$SourceLabel (Spt41) must reference Mono 'BepInEx' and 'spt-reflection'."
+        }
+        if ($refs.ContainsKey("BepInEx.Unity.IL2CPP") -or $refs.ContainsKey("Il2CppInterop.Runtime")) {
+            throw "$SourceLabel (Spt41) must not reference SPT 5.0 IL2CPP assemblies."
+        }
+    } else {
+        if (-not $refs.ContainsKey("BepInEx.Unity.IL2CPP") -or -not $refs.ContainsKey("SPTushonka.Reflection")) {
+            throw "$SourceLabel (Spt50) must reference IL2CPP 'BepInEx.Unity.IL2CPP' and 'SPTushonka.Reflection'."
+        }
+        if ($refs.ContainsKey("BepInEx") -or $refs.ContainsKey("spt-reflection")) {
+            throw "$SourceLabel (Spt50) must not reference legacy SPT 4.1 Mono assemblies."
+        }
     }
 }
 
@@ -308,7 +405,7 @@ if ($modGuid -notmatch $forgeGuidPattern) {
     throw "ModGuid '$modGuid' does not match Forge Mod::GUID_REGEX ('$forgeGuidPattern')."
 }
 
-$trackBlock = Get-ConstantsTrackBlock -ConstantsText $constantsText -ForSpt41 $isSpt41
+$trackBlock = Get-TrackPreprocessorBlock -SourceText $constantsText -ForSpt41 $isSpt41 -SourcePath $constantsPath
 $constVerMatch = [regex]::Match($trackBlock, 'public const string ModVersion\s*=\s*"([^"]+)";')
 $constRangeMatch = [regex]::Match($trackBlock, 'public const string SptVersionRange\s*=\s*"([^"]+)";')
 if (-not $constVerMatch.Success -or -not $constRangeMatch.Success) {
@@ -319,6 +416,23 @@ if ($constVerMatch.Groups[1].Value.Trim() -ne $version) {
 }
 if ($constRangeMatch.Groups[1].Value.Trim() -ne $expectedSptRange) {
     throw "SptVersionRange mismatch for '$Target': expected '$expectedSptRange', got '$($constRangeMatch.Groups[1].Value.Trim())'."
+}
+
+$clientInfoText = [System.IO.File]::ReadAllText($clientPluginInfoPath, [System.Text.Encoding]::UTF8)
+$clientGuidMatch = [regex]::Match($clientInfoText, 'public const string Guid\s*=\s*"([^"]+)";')
+if (-not $clientGuidMatch.Success -or $clientGuidMatch.Groups[1].Value.Trim() -ne $modGuid) {
+    throw "ClientPluginInfo.Guid in '$clientPluginInfoPath' must match server ModGuid '$modGuid'."
+}
+$clientTrackBlock = Get-TrackPreprocessorBlock -SourceText $clientInfoText -ForSpt41 $isSpt41 -SourcePath $clientPluginInfoPath
+$clientVerMatch = [regex]::Match($clientTrackBlock, 'public const string Version\s*=\s*"([^"]+)";')
+if (-not $clientVerMatch.Success -or $clientVerMatch.Groups[1].Value.Trim() -ne $version) {
+    throw "Version mismatch for '$Target': ClientPluginInfo.Version must equal '$version'."
+}
+
+$activeClientPluginPath = if ($isSpt41) { $clientPluginSpt41Path } else { $clientPluginSpt50Path }
+$activeClientPluginText = [System.IO.File]::ReadAllText($activeClientPluginPath, [System.Text.Encoding]::UTF8)
+if ($activeClientPluginText -notmatch '\[BepInPlugin\(\s*ClientPluginInfo\.Guid\s*,\s*ClientPluginInfo\.Name\s*,\s*ClientPluginInfo\.Version\s*\)\]') {
+    throw "Client plugin entrypoint '$activeClientPluginPath' must declare [BepInPlugin(ClientPluginInfo.Guid, ClientPluginInfo.Name, ClientPluginInfo.Version)]."
 }
 
 $pluginText = [System.IO.File]::ReadAllText($pluginPath, [System.Text.Encoding]::UTF8)
@@ -436,6 +550,9 @@ if (-not $PackageOnly) {
 
 $expectedEntries = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
 @(
+    "BepInEx/plugins/VitalStim/LICENSE",
+    "BepInEx/plugins/VitalStim/VitalStim.Client.Core.dll",
+    "BepInEx/plugins/VitalStim/VitalStim.Client.dll",
     "SPT_Runtime/user/mods/VitalStim/LICENSE",
     "SPT_Runtime/user/mods/VitalStim/VitalStim.dll",
     "SPT_Runtime/user/mods/VitalStim/config.json"
@@ -444,6 +561,19 @@ $expectedEntries = [System.Collections.Generic.HashSet[string]]::new([System.Str
 Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem, System.Reflection.Metadata
 
 if ([string]::IsNullOrWhiteSpace($ZipPath)) {
+    Write-Host "Building Vital Stim v$version server + optional client ($Target, Release)..."
+    if (Test-Path -LiteralPath $distRootPath) {
+        Remove-Item -LiteralPath $distRootPath -Recurse -Force
+    }
+    & dotnet @("build", $csprojPath, "-c", "Release", "--no-incremental", "--nologo", "-p:SptTarget=$Target")
+    if ($LASTEXITCODE -ne 0) {
+        throw "dotnet build VitalStim.Server ($Target) failed with exit code $LASTEXITCODE."
+    }
+    & dotnet @("build", $clientCsprojPath, "-c", "Release", "--no-incremental", "--nologo", "-p:SptTarget=$Target")
+    if ($LASTEXITCODE -ne 0) {
+        throw "dotnet build VitalStim.Client ($Target) failed with exit code $LASTEXITCODE."
+    }
+
     if (-not $SkipTests) {
         Write-Host "Running test suite ($Target, Release)..."
         & dotnet @("test", $testCsprojPath, "-c", "Release", "--nologo", "-p:SptTarget=$Target")
@@ -452,17 +582,11 @@ if ([string]::IsNullOrWhiteSpace($ZipPath)) {
         }
     }
 
-    Write-Host "Building Vital Stim v$version ($Target, Release)..."
-    if (Test-Path -LiteralPath $distRootPath) {
-        Remove-Item -LiteralPath $distRootPath -Recurse -Force
-    }
-    & dotnet @("build", $csprojPath, "-c", "Release", "--no-incremental", "--nologo", "-p:SptTarget=$Target")
-    if ($LASTEXITCODE -ne 0) {
-        throw "dotnet build ($Target) failed with exit code $LASTEXITCODE."
-    }
-
     if (-not (Test-Path -LiteralPath $distModPath)) {
-        throw "Expected build output directory '$distModPath' was not created."
+        throw "Expected server build output directory '$distModPath' was not created."
+    }
+    if (-not (Test-Path -LiteralPath $distClientPath)) {
+        throw "Expected client build output directory '$distClientPath' was not created."
     }
 
     $distRootFull = [System.IO.Path]::GetFullPath($distRootPath)
@@ -473,12 +597,11 @@ if ([string]::IsNullOrWhiteSpace($ZipPath)) {
         $_.Name -like "*.pdb" -or
         $_.Name -like "*.deps.json" -or
         $_.Name -like "*.cs" -or
-        $_.Name -like "*.bundle" -or
-        $_.FullName -match 'BepInEx'
+        $_.Name -like "*.bundle"
     })
     if ($forbiddenFiles.Count -gt 0) {
         $badList = ($forbiddenFiles | ForEach-Object { $_.FullName }) -join ", "
-        throw "Forbidden debug, dependency, source, bundle, or client files staged in dist: $badList"
+        throw "Forbidden debug, dependency, source, or bundle files staged in dist: $badList"
     }
 
     $seenEntries = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
@@ -509,10 +632,14 @@ if ([string]::IsNullOrWhiteSpace($ZipPath)) {
         [System.StringComparer]::Ordinal.Compare($a.EntryName, $b.EntryName)
     })
 
-    # Verify compiled DLL PE metadata and SPTarkov.Server.Core reference major version
-    $builtDllPath = [System.IO.Path]::Combine($distModPath, "VitalStim.dll")
-    Write-Host "Verifying compiled DLL PE metadata and SPT reference version in $builtDllPath..."
-    Assert-ValidVitalStimDll -DllPath $builtDllPath -SourceLabel "Staged VitalStim.dll"
+    # Verify compiled server + client DLL PE metadata and track-specific assembly references
+    $builtServerDllPath = [System.IO.Path]::Combine($distModPath, "VitalStim.dll")
+    $builtClientCoreDllPath = [System.IO.Path]::Combine($distClientPath, "VitalStim.Client.Core.dll")
+    $builtClientDllPath = [System.IO.Path]::Combine($distClientPath, "VitalStim.Client.dll")
+    Write-Host "Verifying compiled server and client DLL PE metadata and track references..."
+    Assert-ValidVitalStimDll -DllPath $builtServerDllPath -SourceLabel "Staged VitalStim.dll"
+    Assert-ValidVitalStimClientCoreDll -DllPath $builtClientCoreDllPath -SourceLabel "Staged VitalStim.Client.Core.dll"
+    Assert-ValidVitalStimClientDll -DllPath $builtClientDllPath -SourceLabel "Staged VitalStim.Client.dll"
 
     $resolvedOutputDir = if ([string]::IsNullOrWhiteSpace($OutputDir)) {
         $repoRoot
@@ -567,6 +694,35 @@ if ([string]::IsNullOrWhiteSpace($ZipPath)) {
     Write-Host "Using pre-built release archive at $resolvedZipPath..."
 }
 
+function Invoke-WithExtractedZipEntry {
+    param(
+        [Parameter(Mandatory = $true)][System.IO.Compression.ZipArchive]$Archive,
+        [Parameter(Mandatory = $true)][string]$EntryName,
+        [Parameter(Mandatory = $true)][scriptblock]$Validator
+    )
+
+    $tempPath = [System.IO.Path]::Combine([System.IO.Path]::GetTempPath(), "VitalStim_zip_verify_$([Guid]::NewGuid().ToString('N')).dll")
+    try {
+        $zipEntry = $Archive.GetEntry($EntryName)
+        $entryStream = $zipEntry.Open()
+        try {
+            $tempOut = [System.IO.File]::Open($tempPath, [System.IO.FileMode]::CreateNew, [System.IO.FileAccess]::Write, [System.IO.FileShare]::None)
+            try {
+                $entryStream.CopyTo($tempOut)
+            } finally {
+                $tempOut.Dispose()
+            }
+        } finally {
+            $entryStream.Dispose()
+        }
+        & $Validator $tempPath
+    } finally {
+        if (Test-Path -LiteralPath $tempPath) {
+            Remove-Item -LiteralPath $tempPath -Force -ErrorAction SilentlyContinue
+        }
+    }
+}
+
 # Re-open and verify zip structure, ordinal sorting, POSIX slashes, and non-empty payloads
 $verifyArchive = [System.IO.Compression.ZipFile]::OpenRead($resolvedZipPath)
 try {
@@ -579,8 +735,10 @@ try {
         if ($entry.FullName.Contains('\')) {
             throw "Zip verification failed: backslash found in archive entry '$($entry.FullName)'."
         }
-        if (-not $entry.FullName.StartsWith("SPT_Runtime/user/mods/VitalStim/", [System.StringComparison]::Ordinal)) {
-            throw "Zip verification failed: entry '$($entry.FullName)' is outside 'SPT_Runtime/user/mods/VitalStim/'."
+        $inServerDir = $entry.FullName.StartsWith("SPT_Runtime/user/mods/VitalStim/", [System.StringComparison]::Ordinal)
+        $inClientDir = $entry.FullName.StartsWith("BepInEx/plugins/VitalStim/", [System.StringComparison]::Ordinal)
+        if (-not ($inServerDir -or $inClientDir)) {
+            throw "Zip verification failed: entry '$($entry.FullName)' is outside allowed VitalStim directories."
         }
         if (-not $expectedEntries.Contains($entry.FullName)) {
             throw "Zip verification failed: unexpected archive entry '$($entry.FullName)'."
@@ -599,17 +757,18 @@ try {
         throw "Zip verification failed: missing expected archive entries: $missingZip"
     }
 
-    # Verify archive payload contents (VitalStim.dll PE/SPT major/references, config.json schema, and LICENSE)
-    # so both freshly built archives and pre-built -ZipPath archives enforce identical binary and config invariants.
-    $zipLicenseEntry = $verifyArchive.GetEntry("SPT_Runtime/user/mods/VitalStim/LICENSE")
-    $licReader = [System.IO.StreamReader]::new($zipLicenseEntry.Open(), [System.Text.Encoding]::UTF8)
-    try {
-        $zipLicenseText = $licReader.ReadToEnd()
-    } finally {
-        $licReader.Dispose()
-    }
-    if (-not $zipLicenseText.Contains("MIT License", [System.StringComparison]::Ordinal)) {
-        throw "Archived LICENSE entry does not contain expected MIT License header."
+    # Verify archive payload contents symmetrically for fresh and -ZipPath archives.
+    foreach ($licEntryName in @("BepInEx/plugins/VitalStim/LICENSE", "SPT_Runtime/user/mods/VitalStim/LICENSE")) {
+        $zipLicenseEntry = $verifyArchive.GetEntry($licEntryName)
+        $licReader = [System.IO.StreamReader]::new($zipLicenseEntry.Open(), [System.Text.Encoding]::UTF8)
+        try {
+            $zipLicenseText = $licReader.ReadToEnd()
+        } finally {
+            $licReader.Dispose()
+        }
+        if (-not $zipLicenseText.Contains("MIT License", [System.StringComparison]::Ordinal)) {
+            throw "Archived '$licEntryName' entry does not contain expected MIT License header."
+        }
     }
 
     $zipConfigEntry = $verifyArchive.GetEntry("SPT_Runtime/user/mods/VitalStim/config.json")
@@ -621,25 +780,14 @@ try {
     }
     Assert-ValidConfigJsonText -RawJson $zipConfigText -SourceLabel "Archived SPT_Runtime/user/mods/VitalStim/config.json"
 
-    $tempDllVerifyPath = [System.IO.Path]::Combine([System.IO.Path]::GetTempPath(), "VitalStim_zip_verify_$([Guid]::NewGuid().ToString('N')).dll")
-    try {
-        $zipDllEntry = $verifyArchive.GetEntry("SPT_Runtime/user/mods/VitalStim/VitalStim.dll")
-        $dllEntryStream = $zipDllEntry.Open()
-        try {
-            $tempDllOut = [System.IO.File]::Open($tempDllVerifyPath, [System.IO.FileMode]::CreateNew, [System.IO.FileAccess]::Write, [System.IO.FileShare]::None)
-            try {
-                $dllEntryStream.CopyTo($tempDllOut)
-            } finally {
-                $tempDllOut.Dispose()
-            }
-        } finally {
-            $dllEntryStream.Dispose()
-        }
-        Assert-ValidVitalStimDll -DllPath $tempDllVerifyPath -SourceLabel "Archived SPT_Runtime/user/mods/VitalStim/VitalStim.dll"
-    } finally {
-        if (Test-Path -LiteralPath $tempDllVerifyPath) {
-            Remove-Item -LiteralPath $tempDllVerifyPath -Force -ErrorAction SilentlyContinue
-        }
+    Invoke-WithExtractedZipEntry -Archive $verifyArchive -EntryName "SPT_Runtime/user/mods/VitalStim/VitalStim.dll" -Validator {
+        param($p) Assert-ValidVitalStimDll -DllPath $p -SourceLabel "Archived SPT_Runtime/user/mods/VitalStim/VitalStim.dll"
+    }
+    Invoke-WithExtractedZipEntry -Archive $verifyArchive -EntryName "BepInEx/plugins/VitalStim/VitalStim.Client.Core.dll" -Validator {
+        param($p) Assert-ValidVitalStimClientCoreDll -DllPath $p -SourceLabel "Archived BepInEx/plugins/VitalStim/VitalStim.Client.Core.dll"
+    }
+    Invoke-WithExtractedZipEntry -Archive $verifyArchive -EntryName "BepInEx/plugins/VitalStim/VitalStim.Client.dll" -Validator {
+        param($p) Assert-ValidVitalStimClientDll -DllPath $p -SourceLabel "Archived BepInEx/plugins/VitalStim/VitalStim.Client.dll"
     }
 } finally {
     $verifyArchive.Dispose()

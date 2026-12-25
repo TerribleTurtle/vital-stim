@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.IO.Compression;
 using System.Text;
+using VitalStim.Client.Core;
 using VitalStim.Server;
 
 namespace VitalStim.Tests;
@@ -8,14 +9,20 @@ namespace VitalStim.Tests;
 public sealed class VitalStimReleaseScriptTests
 {
     [Fact]
-    public void ServerCsproj_IsolatesReleaseOutputPathBySptTarget()
+    public void ServerAndClientCsproj_IsolateReleaseOutputPathsBySptTarget()
     {
         string repoRoot = FindRepoRoot();
-        string csprojPath = Path.Combine(repoRoot, "src", "VitalStim.Server", "VitalStim.Server.csproj");
-        string csprojXml = File.ReadAllText(csprojPath, Encoding.UTF8);
+        string serverCsprojPath = Path.Combine(repoRoot, "src", "VitalStim.Server", "VitalStim.Server.csproj");
+        string serverXml = File.ReadAllText(serverCsprojPath, Encoding.UTF8);
 
-        Assert.Contains(@"..\..\dist\$(SptTarget)\SPT_Runtime\user\mods\VitalStim\", csprojXml, StringComparison.Ordinal);
-        Assert.DoesNotContain(@"..\..\dist\SPT_Runtime\user\mods\VitalStim\", csprojXml, StringComparison.Ordinal);
+        Assert.Contains(@"..\..\dist\$(SptTarget)\SPT_Runtime\user\mods\VitalStim\", serverXml, StringComparison.Ordinal);
+        Assert.DoesNotContain(@"..\..\dist\SPT_Runtime\user\mods\VitalStim\", serverXml, StringComparison.Ordinal);
+
+        string clientCsprojPath = Path.Combine(repoRoot, "src", "VitalStim.Client", "VitalStim.Client.csproj");
+        string clientXml = File.ReadAllText(clientCsprojPath, Encoding.UTF8);
+
+        Assert.Contains(@"..\..\dist\$(SptTarget)\BepInEx\plugins\VitalStim\", clientXml, StringComparison.Ordinal);
+        Assert.DoesNotContain(@"..\..\dist\BepInEx\plugins\VitalStim\", clientXml, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -42,6 +49,10 @@ public sealed class VitalStimReleaseScriptTests
             Assert.Contains("public const string ModVersion = \"1.0.1\";", constants, StringComparison.Ordinal);
             Assert.Contains("public const string ModVersion = \"2.0.1\";", constants, StringComparison.Ordinal);
 
+            string clientInfo = File.ReadAllText(Path.Combine(tempRepo, "src", "VitalStim.Client", "ClientPluginInfo.cs"), Encoding.UTF8);
+            Assert.Contains("public const string Version = \"1.0.1\";", clientInfo, StringComparison.Ordinal);
+            Assert.Contains("public const string Version = \"2.0.1\";", clientInfo, StringComparison.Ordinal);
+
             string readme = File.ReadAllText(Path.Combine(tempRepo, "README.md"), Encoding.UTF8);
             Assert.Contains("VitalStim-2.0.1.zip", readme, StringComparison.Ordinal);
             Assert.Contains("VitalStim-1.0.1.zip", readme, StringComparison.Ordinal);
@@ -64,7 +75,7 @@ public sealed class VitalStimReleaseScriptTests
     }
 
     [Fact]
-    public void ReleaseScript_ZipPathPackageOnly_EnforcesDllMetadataSptMajorAndConfigJsonPayloads()
+    public void ReleaseScript_ZipPathPackageOnly_EnforcesServerAndClientDllMetadataAndConfigPayloads()
     {
         string repoRoot = FindRepoRoot();
         string tempDir = Path.Combine(Path.GetTempPath(), $"vitalstim_zipcheck_{Guid.NewGuid():N}");
@@ -78,38 +89,60 @@ public sealed class VitalStimReleaseScriptTests
         const string currentZipName = "VitalStim-2.0.0.zip";
 #endif
 
-        string validDllPath = typeof(ModMetadata).Assembly.Location;
+        string validServerDllPath = typeof(ModMetadata).Assembly.Location;
+        string validClientCoreDllPath = typeof(SurgicalStimWalkPolicy).Assembly.Location;
+        string validClientDllPath = Path.Combine(repoRoot, "dist", currentTarget, "BepInEx", "plugins", "VitalStim", "VitalStim.Client.dll");
+        Assert.True(File.Exists(validClientDllPath), $"Expected compiled client plugin at '{validClientDllPath}'. Run 'dotnet build VitalStim.slnx -c Release -p:SptTarget={currentTarget}' first.");
+
         string wrongDllPath = typeof(VitalStimReleaseScriptTests).Assembly.Location;
-        string validLicenseBytesPath = Path.Combine(repoRoot, "LICENSE");
-        string validConfigText = File.ReadAllText(Path.Combine(repoRoot, "config.json"), Encoding.UTF8);
+        byte[] licenseBytes = File.ReadAllBytes(Path.Combine(repoRoot, "LICENSE"));
+        byte[] validServerBytes = File.ReadAllBytes(validServerDllPath);
+        byte[] validClientCoreBytes = File.ReadAllBytes(validClientCoreDllPath);
+        byte[] validClientBytes = File.ReadAllBytes(validClientDllPath);
+        byte[] wrongBytes = File.ReadAllBytes(wrongDllPath);
+        byte[] validConfigBytes = Encoding.UTF8.GetBytes(File.ReadAllText(Path.Combine(repoRoot, "config.json"), Encoding.UTF8));
 
         try
         {
-            // 1. Valid archive for the active track passes offline -ZipPath -PackageOnly verification.
+            // 1. Valid 6-entry archive for the active track passes offline -ZipPath -PackageOnly verification.
             string validZip = Path.Combine(tempDir, "valid", currentZipName);
-            WriteTestArchive(validZip, File.ReadAllBytes(validLicenseBytesPath), File.ReadAllBytes(validDllPath), Encoding.UTF8.GetBytes(validConfigText));
+            WriteTestArchive(validZip, licenseBytes, validClientCoreBytes, validClientBytes, validServerBytes, validConfigBytes);
             (int okExit, string okOut) = RunPwshReleaseScript(repoRoot, "-Target", currentTarget, "-ZipPath", validZip, "-PackageOnly");
             Assert.True(okExit == 0, $"Expected valid pre-built zip to pass, got {okExit}:\n{okOut}");
 
-            // 2. Archive containing a mismatched/wrong assembly (wrong version or missing/wrong SPTarkov.Server.Core major) is rejected.
-            string badDllZip = Path.Combine(tempDir, "baddll", currentZipName);
-            WriteTestArchive(badDllZip, File.ReadAllBytes(validLicenseBytesPath), File.ReadAllBytes(wrongDllPath), Encoding.UTF8.GetBytes(validConfigText));
-            (int badDllExit, string badDllOut) = RunPwshReleaseScript(repoRoot, "-Target", currentTarget, "-ZipPath", badDllZip, "-PackageOnly");
-            Assert.NotEqual(0, badDllExit);
-            Assert.Contains("VitalStim.dll", badDllOut, StringComparison.Ordinal);
+            // 2. Archive containing a mismatched server assembly is rejected.
+            string badServerZip = Path.Combine(tempDir, "badserver", currentZipName);
+            WriteTestArchive(badServerZip, licenseBytes, validClientCoreBytes, validClientBytes, wrongBytes, validConfigBytes);
+            (int badServerExit, string badServerOut) = RunPwshReleaseScript(repoRoot, "-Target", currentTarget, "-ZipPath", badServerZip, "-PackageOnly");
+            Assert.NotEqual(0, badServerExit);
+            Assert.Contains("VitalStim.dll", badServerOut, StringComparison.Ordinal);
 
-            // 3. Cross-track DLL inside a correctly named archive is rejected (e.g., Spt50 DLL inside VitalStim-1.0.0.zip or Spt41 DLL inside VitalStim-2.0.0.zip).
+            // 3. Archive containing a mismatched client core assembly is rejected.
+            string badCoreZip = Path.Combine(tempDir, "badcore", currentZipName);
+            WriteTestArchive(badCoreZip, licenseBytes, wrongBytes, validClientBytes, validServerBytes, validConfigBytes);
+            (int badCoreExit, string badCoreOut) = RunPwshReleaseScript(repoRoot, "-Target", currentTarget, "-ZipPath", badCoreZip, "-PackageOnly");
+            Assert.NotEqual(0, badCoreExit);
+            Assert.Contains("VitalStim.Client.Core.dll", badCoreOut, StringComparison.Ordinal);
+
+            // 4. Archive containing a mismatched client assembly is rejected.
+            string badClientZip = Path.Combine(tempDir, "badclient", currentZipName);
+            WriteTestArchive(badClientZip, licenseBytes, validClientCoreBytes, wrongBytes, validServerBytes, validConfigBytes);
+            (int badClientExit, string badClientOut) = RunPwshReleaseScript(repoRoot, "-Target", currentTarget, "-ZipPath", badClientZip, "-PackageOnly");
+            Assert.NotEqual(0, badClientExit);
+            Assert.Contains("VitalStim.Client.dll", badClientOut, StringComparison.Ordinal);
+
+            // 5. Cross-track archive is rejected (e.g. Spt50 binaries inside VitalStim-1.0.0.zip or Spt41 binaries inside VitalStim-2.0.0.zip).
             const string oppositeTarget = currentTarget == "Spt41" ? "Spt50" : "Spt41";
             const string oppositeZipName = currentTarget == "Spt41" ? "VitalStim-2.0.0.zip" : "VitalStim-1.0.0.zip";
             string crossTrackZip = Path.Combine(tempDir, "crosstrack", oppositeZipName);
-            WriteTestArchive(crossTrackZip, File.ReadAllBytes(validLicenseBytesPath), File.ReadAllBytes(validDllPath), Encoding.UTF8.GetBytes(validConfigText));
+            WriteTestArchive(crossTrackZip, licenseBytes, validClientCoreBytes, validClientBytes, validServerBytes, validConfigBytes);
             (int crossExit, string crossOut) = RunPwshReleaseScript(repoRoot, "-Target", oppositeTarget, "-ZipPath", crossTrackZip, "-PackageOnly");
             Assert.NotEqual(0, crossExit);
             Assert.Contains("AssemblyVersion", crossOut, StringComparison.Ordinal);
 
-            // 4. Archive containing an incomplete/corrupted config.json payload is rejected.
+            // 6. Archive containing an incomplete/corrupted config.json payload is rejected.
             string badCfgZip = Path.Combine(tempDir, "badcfg", currentZipName);
-            WriteTestArchive(badCfgZip, File.ReadAllBytes(validLicenseBytesPath), File.ReadAllBytes(validDllPath), Encoding.UTF8.GetBytes("{\"enabled\":true}"));
+            WriteTestArchive(badCfgZip, licenseBytes, validClientCoreBytes, validClientBytes, validServerBytes, Encoding.UTF8.GetBytes("{\"enabled\":true}"));
             (int badCfgExit, string badCfgOut) = RunPwshReleaseScript(repoRoot, "-Target", currentTarget, "-ZipPath", badCfgZip, "-PackageOnly");
             Assert.NotEqual(0, badCfgExit);
             Assert.Contains("config.json", badCfgOut, StringComparison.Ordinal);
@@ -123,7 +156,13 @@ public sealed class VitalStimReleaseScriptTests
         }
     }
 
-    private static void WriteTestArchive(string zipPath, byte[] licenseBytes, byte[] dllBytes, byte[] configBytes)
+    private static void WriteTestArchive(
+        string zipPath,
+        byte[] licenseBytes,
+        byte[] clientCoreDllBytes,
+        byte[] clientDllBytes,
+        byte[] serverDllBytes,
+        byte[] configBytes)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(zipPath)!);
         DateTimeOffset epoch = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
@@ -134,8 +173,11 @@ public sealed class VitalStimReleaseScriptTests
         // Entries written in exact ordinal order.
         foreach ((string entryName, byte[] payload) in new[]
         {
+            ("BepInEx/plugins/VitalStim/LICENSE", licenseBytes),
+            ("BepInEx/plugins/VitalStim/VitalStim.Client.Core.dll", clientCoreDllBytes),
+            ("BepInEx/plugins/VitalStim/VitalStim.Client.dll", clientDllBytes),
             ("SPT_Runtime/user/mods/VitalStim/LICENSE", licenseBytes),
-            ("SPT_Runtime/user/mods/VitalStim/VitalStim.dll", dllBytes),
+            ("SPT_Runtime/user/mods/VitalStim/VitalStim.dll", serverDllBytes),
             ("SPT_Runtime/user/mods/VitalStim/config.json", configBytes),
         })
         {
@@ -161,6 +203,10 @@ public sealed class VitalStimReleaseScriptTests
             Path.Combine("src", "VitalStim.Server", "VitalStim.Server.csproj"),
             Path.Combine("src", "VitalStim.Server", "VitalStimConstants.cs"),
             Path.Combine("src", "VitalStim.Server", "VitalStimPlugin.cs"),
+            Path.Combine("src", "VitalStim.Client", "VitalStim.Client.csproj"),
+            Path.Combine("src", "VitalStim.Client", "ClientPluginInfo.cs"),
+            Path.Combine("src", "VitalStim.Client", "VitalStimClientPlugin.Spt50.cs"),
+            Path.Combine("src", "VitalStim.Client", "VitalStimClientPlugin.Spt41.cs"),
             Path.Combine("tests", "VitalStim.Tests", "VitalStim.Tests.csproj"),
         ];
 

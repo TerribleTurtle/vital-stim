@@ -51,8 +51,9 @@ public static class VitalStimRegistrar
                     Name = "Vital Stim surgical injector",
                     ShortName = "SURG",
                     Description =
-                        "Single-use 2-second stationary emergency surgical stimulant injector. Rapidly restores "
-                        + "a destroyed limb at a steep permanent max-HP penalty, followed by a brief "
+                        "Single-use 2-second emergency surgical stimulant injector (stationary server-only; "
+                        + "walking allowed with the optional client plugin while sprint, jump, and prone remain blocked). "
+                        + "Rapidly restores a destroyed limb at a steep permanent max-HP penalty, followed by a brief "
                         + "micro-regeneration burst and delayed hands tremor plus energy and hydration drain. "
                         + "Consumed on use even at full health while stimulator buffs are enabled.",
                 },

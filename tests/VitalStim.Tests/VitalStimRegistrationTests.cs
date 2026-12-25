@@ -120,12 +120,15 @@ public sealed class VitalStimRegistrationTests
         Assert.False(details.AddToWeaponShelf);
         Assert.Equal("SURG", details.Locales["en"].ShortName);
         Assert.Contains("stationary", details.Locales["en"].Description, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("optional client plugin", details.Locales["en"].Description, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("walking", details.Locales["en"].Description, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("full health", details.Locales["en"].Description, StringComparison.OrdinalIgnoreCase);
 
         Assert.NotNull(details.OverrideProperties);
         Assert.Equal(maxHpResource, details.OverrideProperties.MaxHpResource);
         Assert.Equal(2.0, details.OverrideProperties.MedUseTime);
         Assert.Equal(0, details.OverrideProperties.HpResourceRate);
+        Assert.Null(details.OverrideProperties.BodyPartPriority);
         Assert.Equal("violet", details.OverrideProperties.BackgroundColor);
         Assert.Equal(expectedBuffKey, details.OverrideProperties.StimulatorBuffs);
 

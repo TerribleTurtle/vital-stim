@@ -2,20 +2,22 @@
 
 Adds a single-use `1x1` emergency surgical stimulant injector (`SURG`) for SPT `5.0.x` and SPT `4.1.x`.
 
-Server-only (`SPT_Runtime/user/mods/VitalStim/`) with zero client DLLs, zero custom Unity bundles, and zero third-party mod dependencies.
+The server mod (`SPT_Runtime/user/mods/VitalStim/`) runs 100% standalone with zero custom Unity bundles and zero third-party mod dependencies. Each release also bundles an optional BepInEx client plugin (`BepInEx/plugins/VitalStim/`) that lets you walk while injecting surgical stimulators (sprint, jump, and prone stay blocked).
 
 ## Downloads by SPT version
 
 | Your SPT Version | Archive | Notes |
 | :--- | :--- | :--- |
-| SPT `5.0.x` | `VitalStim-2.0.0.zip` | `.NET 10` (`~5.0.0`), includes Server Information Center config editor support |
-| SPT `4.1.x` | `VitalStim-1.0.0.zip` | `.NET 10` (`~4.1.0`), includes Server Information Center config editor support |
+| SPT `5.0.x` | `VitalStim-2.0.0.zip` | `.NET 10` (`~5.0.0`), standalone server mod with Server Information Center config editor + optional IL2CPP walking client plugin |
+| SPT `4.1.x` | `VitalStim-1.0.0.zip` | `.NET 10` (`~4.1.0`), standalone server mod with Server Information Center config editor + optional Mono walking client plugin |
 
 ## What it does
 
-`SURG` fits in an Injector Case and fixes one blacked body part in `2` stationary seconds instead of `16` seconds for a CMS kit or `20` seconds for a Surv12. You pay for that speed in permanent max-HP loss and a delayed crash once the fight is over.
+`SURG` fits in an Injector Case and fixes one blacked body part in `2` seconds instead of `16` seconds for a CMS kit or `20` seconds for a Surv12. You pay for that speed in permanent max-HP loss and a delayed crash once the fight is over.
 
-- 2-second stationary surgery: The game locks movement during the `2`-second injection, just like a surgery kit. You cannot sprint while injecting.
+- Movement during the 2-second injection:
+  - Server-only (without the optional client plugin): The game locks movement during the `2`-second injection, just like a surgery kit.
+  - With the optional client plugin (`BepInEx/plugins/VitalStim/`): You can walk while injecting surgical stimulators like `SURG` (toggleable in-game via `F12` -> **Vital Stim** -> `Allow Walking While Injecting`, default `true`). Sprinting, jumping, going prone, and crawling remain blocked, standard CMS/Surv12 kits and leg-fracture splints stay stationary, and AI bots always stay on the vanilla path.
 - Steeper max-HP cut: Retains `15%` to `30%` of the limb's max HP at Surgery Lv0 (vanilla CMS retains `25%` to `45%`; Surv12 retains `60%` to `72%`).
 - Short regen, delayed crash: Restores the part at `1` HP, runs `+1.5 HP/s` for `10s` (`15 HP` total) so stray chip damage won't black it out right away, then applies `30s` Hands Tremor plus `-10` Energy and `-10` Hydration (`-0.5/s` for `20s`) after a `20s` delay.
 - Targeting and full-health use: Because `SURG` is a stimulator with active buffs, using it at full health (or when only an unrepairable Thorax is blacked) still consumes the charge. On quick-use, vanilla stimulator targeting checks Head first, so standalone Vital Stim can restore a blacked Head, Stomach, arm, or leg. Repairing a blacked Thorax requires a client surgery mod such as [Vital Surgery](https://sp-mod.com/mod/3693/vital-surgery).
@@ -24,12 +26,18 @@ Server-only (`SPT_Runtime/user/mods/VitalStim/`) with zero client DLLs, zero cus
 
 ## Install
 
-1. Stop your SPT server.
+1. Stop your SPT server and close the game client.
 2. Pick the matching archive (`VitalStim-2.0.0.zip` for SPT `5.0.x`, or `VitalStim-1.0.0.zip` for SPT `4.1.x`) and extract it into your SPT root folder (the folder containing `SPT_Runtime/`):
    ```text
    <SPT_Root>/
+   ├── BepInEx/
+   │   └── plugins/
+   │       └── VitalStim/                  # Optional walking client plugin (delete for stationary server-only)
+   │           ├── LICENSE
+   │           ├── VitalStim.Client.Core.dll
+   │           └── VitalStim.Client.dll
    └── SPT_Runtime/
-       └── user/mods/VitalStim/
+       └── user/mods/VitalStim/            # Required standalone server mod
            ├── LICENSE
            ├── VitalStim.dll
            └── config.json
@@ -40,9 +48,23 @@ Server-only (`SPT_Runtime/user/mods/VitalStim/`) with zero client DLLs, zero cus
    ```
 
 > [!NOTE]
-> FIKA Co-op: Install on the SPT server host only. Clients and Headless hosts don't need any files.
+> Prefer strictly stationary `2`-second surgery? Either switch off `Allow Walking While Injecting` in the `F12` menu, or delete `BepInEx/plugins/VitalStim/`.
 
-## Configuration (SIC `/configs` or `config.json`)
+> [!NOTE]
+> FIKA Co-op: Install `SPT_Runtime/user/mods/VitalStim/` on the SPT server host. The optional `BepInEx/plugins/VitalStim/` client plugin can be installed on player clients (not needed on Headless hosts).
+
+## Configuration
+
+### Client plugin (`F12` Configuration Manager)
+
+Press `F12` in game and open **Vital Stim** (`BepInEx/config/com.terribleturtle.vitalstim.cfg`):
+
+| Setting | Default | What it does |
+| :--- | :---: | :--- |
+| `Allow Walking While Injecting` | `true` | Allows walking while injecting surgical stimulators such as `SURG`. Sprinting, jumping, prone, CMS/Surv12 kits, leg-fracture splints, and AI bots remain locked to vanilla behavior. |
+| `Verbose Diagnostic Logging` | `false` | Logs surgical stimulator movement-lock suppression decisions to `BepInEx/LogOutput.log` (Advanced). |
+
+### Server mod (SIC `/configs` or `config.json`)
 
 Edit settings live in SPT's built-in Server Information Center Config Editor (`/configs` -> Vital Stim) or in `SPT_Runtime/user/mods/VitalStim/config.json`. If one field in `config.json` has the wrong JSON type, the loader resets only that field and keeps the rest of your edits.
 
@@ -50,7 +72,7 @@ Edit settings live in SPT's built-in Server Information Center Config Editor (`/
 | :--- | :---: | :--- |
 | `enabled` | `true` | Enables trader stock, craft, and loot spawns. Item and buff templates stay registered while `false` so existing saves load cleanly. |
 | `maxHpResource` | `1` | Uses per injector (`1` = single-shot). |
-| `useTimeSeconds` | `2.0` | Stationary injection time in seconds (`0.5` to `60`). |
+| `useTimeSeconds` | `2.0` | Injection time in seconds (`0.5` to `60`). |
 | `healthPenaltyMin` / `healthPenaltyMax` | `15` / `30` | Retained max-HP percentage range on a restored limb (higher retains more max HP). |
 | `backgroundColor` | `"violet"` | Stash cell background color (`"violet"`, `"orange"`, `"red"`, `"blue"`, `"green"`, `"yellow"`, `"grey"`, `"black"`, `"default"`). |
 | `enableStimulatorBuffs` | `true` | Enables the post-surgery micro-regen and delayed tremor/energy/hydration drain. |
@@ -74,14 +96,14 @@ Because `SURG` is a custom item template, deleting a server mod while injectors 
    ```text
    [VitalStim] SafeUninstallMode complete: ... 0 references remaining across N profiles — safe to delete mod.
    ```
-3. Stop the server and delete `SPT_Runtime/user/mods/VitalStim/`.
+3. Stop the server and delete `SPT_Runtime/user/mods/VitalStim/` (and `BepInEx/plugins/VitalStim/` if installed).
 
 While `safeUninstallRefundRoubles` is `true`, owned injectors removed from your PMC/Scav inventory, unclaimed reward mail, insurance, BTR deliveries, and active Flea listings are refunded via system mail at `handbookPriceRoubles` (`25,000 RUB` each, split into `500,000 RUB` stacks).
 
 ## Building from source
 
 1. Install the [.NET 10 SDK](https://dotnet.microsoft.com/download).
-2. Optional: copy `.env.example` to `.env` and point `SPT5_DIR` / `SPT4_DIR` at local SPT installs to enable live `SPT_Data` parity tests.
+2. SPT `5.0` server and client projects restore directly from NuGet (`nuget.config`). To build the SPT `4.1` Mono client plugin or run live `SPT_Data` parity tests, copy `.env.example` to `.env` and set `SPT4_DIR` (and optionally `SPT5_DIR`).
 3. Build, test, and package both tracks:
 
 ```powershell

@@ -1,5 +1,3 @@
-using BepInEx.Configuration;
-
 namespace VitalStim.Client;
 
 /// <summary>

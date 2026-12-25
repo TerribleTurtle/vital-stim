@@ -1,6 +1,7 @@
 using BepInEx;
 using BepInEx.Logging;
 using BepInEx.Unity.IL2CPP;
+using SPTushonka.Reflection.Patching;
 using VitalStim.Client.Patches;
 
 namespace VitalStim.Client;
@@ -11,7 +12,7 @@ public sealed class VitalStimClientPlugin : BasePlugin
     internal static ManualLogSource? PluginLog { get; private set; }
     internal static VitalStimClientConfig? PluginConfig { get; private set; }
 
-    private PlayerHealthEffectAddedPatch? _walkPatch;
+    private readonly List<ModulePatch> _enabledPatches = [];
 
     public override void Load()
     {
@@ -21,10 +22,11 @@ public sealed class VitalStimClientPlugin : BasePlugin
         {
             PluginConfig = new VitalStimClientConfig(Config);
 
-            _walkPatch = new PlayerHealthEffectAddedPatch();
-            _walkPatch.Enable();
+            EnablePatch(new PlayerHealthEffectAddedPatch());
+            EnablePatch(new HealingLimbSelectorTryGetLimbsPatch());
+            EnablePatch(new MedsInHandsOperationHaveToContinuePatch());
 
-            Log.LogInfo($"[{ClientPluginInfo.Name}] Client ready v{ClientPluginInfo.Version} (SPT 5.0 IL2CPP)");
+            Log.LogInfo($"[{ClientPluginInfo.Name}] Client ready v{ClientPluginInfo.Version} (SPT 5.0 IL2CPP, {_enabledPatches.Count} patches)");
         }
         catch (Exception ex)
         {
@@ -39,18 +41,28 @@ public sealed class VitalStimClientPlugin : BasePlugin
         return base.Unload();
     }
 
+    private void EnablePatch(ModulePatch patch)
+    {
+        patch.Enable();
+        _enabledPatches.Add(patch);
+    }
+
     private void Cleanup()
     {
-        try
+        for (int i = _enabledPatches.Count - 1; i >= 0; i--)
         {
-            _walkPatch?.Disable();
-        }
-        catch (Exception ex)
-        {
-            PluginLog?.LogWarning($"Failed to disable {ClientPluginInfo.Name} patch cleanly: {ex.Message}");
+            ModulePatch patch = _enabledPatches[i];
+            try
+            {
+                patch.Disable();
+            }
+            catch (Exception ex)
+            {
+                PluginLog?.LogWarning($"Failed to disable {patch.GetType().Name} cleanly: {ex.Message}");
+            }
         }
 
-        _walkPatch = null;
+        _enabledPatches.Clear();
         PluginConfig = null;
         PluginLog = null;
     }

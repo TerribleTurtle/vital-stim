@@ -42,6 +42,7 @@
 
   <ItemGroup Condition="'$(SptTarget)' == 'Spt50'">
     <Compile Remove="VitalStimClientPlugin.Spt41.cs" />
+    <Compile Remove="Patches\ActiveHealthControllerDoMedEffectPatch.Spt41.cs" />
     <PackageReference Include="BepInEx.Unity.IL2CPP" Version="6.0.0-be.94">
       <PrivateAssets>all</PrivateAssets>
       <ExcludeAssets>runtime</ExcludeAssets>
@@ -76,6 +77,10 @@
     </Reference>
     <Reference Include="ItemComponent.Types">
       <HintPath>$(Spt4Dir)\EscapeFromTarkov_Data\Managed\ItemComponent.Types.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Sirenix.Serialization">
+      <HintPath>$(Spt4Dir)\EscapeFromTarkov_Data\Managed\Sirenix.Serialization.dll</HintPath>
       <Private>false</Private>
     </Reference>
     <Reference Include="UnityEngine">

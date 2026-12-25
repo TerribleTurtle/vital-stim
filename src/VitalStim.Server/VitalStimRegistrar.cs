@@ -52,10 +52,10 @@ public static class VitalStimRegistrar
                     ShortName = "SURG",
                     Description =
                         "Single-use 2-second emergency surgical stimulant injector (stationary server-only; "
-                        + "walking allowed with the optional client plugin while sprint, jump, and prone remain blocked). "
-                        + "Rapidly restores a destroyed limb at a steep permanent max-HP penalty, followed by a brief "
+                        + "walking and hold-hotbar limb selection enabled with the optional client plugin while sprint, jump, and prone remain blocked). "
+                        + "Rapidly restores a destroyed non-vital limb (Stomach, arm, or leg) at a steep permanent max-HP penalty, followed by a brief "
                         + "micro-regeneration burst and delayed hands tremor plus energy and hydration drain. "
-                        + "Consumed on use even at full health while stimulator buffs are enabled.",
+                        + "Consumed on use even at full health (always on SPT 5.0; while stimulator buffs are enabled on SPT 4.1).",
                 },
             },
             OverrideProperties = new TemplateItemProperties

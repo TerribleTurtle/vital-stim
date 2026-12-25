@@ -27,7 +27,7 @@ internal sealed class VitalStimClientConfig
             "Verbose Diagnostic Logging",
             false,
             new ConfigDescription(
-                "Log surgical stimulator movement-lock suppression decisions to BepInEx LogOutput.log. Keep disabled during normal play.",
+                "Log surgical stimulator movement-lock suppression and targeting decisions to BepInEx LogOutput.log. Keep disabled during normal play.",
                 null,
                 new ConfigurationManagerAttributes
                 {

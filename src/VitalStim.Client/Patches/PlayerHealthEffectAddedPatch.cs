@@ -27,6 +27,7 @@ internal sealed class PlayerHealthEffectAddedPatch : ModulePatch
         ?? throw new MissingMethodException(nameof(Player), nameof(Player.OnHealthEffectAdded));
 
     [PatchPrefix]
+    [HarmonyPriority(Priority.Low)]
     private static bool PatchPrefix(Player __instance, IHealthEffect effect)
     {
         try

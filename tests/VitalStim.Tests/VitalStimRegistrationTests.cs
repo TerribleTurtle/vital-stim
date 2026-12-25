@@ -119,10 +119,13 @@ public sealed class VitalStimRegistrationTests
         Assert.True(details.AddToFleaPriceDb);
         Assert.False(details.AddToWeaponShelf);
         Assert.Equal("SURG", details.Locales["en"].ShortName);
-        Assert.Contains("stationary", details.Locales["en"].Description, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("optional client plugin", details.Locales["en"].Description, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("walking", details.Locales["en"].Description, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("full health", details.Locales["en"].Description, StringComparison.OrdinalIgnoreCase);
+        Assert.False(string.IsNullOrWhiteSpace(details.Locales["en"].Description));
+        Assert.Contains("surgical stimulant", details.Locales["en"].Description, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("tremor", details.Locales["en"].Description, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("client plugin", details.Locales["en"].Description, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("server-only", details.Locales["en"].Description, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("SPT ", details.Locales["en"].Description, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("hotbar", details.Locales["en"].Description, StringComparison.OrdinalIgnoreCase);
 
         Assert.NotNull(details.OverrideProperties);
         Assert.Equal(maxHpResource, details.OverrideProperties.MaxHpResource);

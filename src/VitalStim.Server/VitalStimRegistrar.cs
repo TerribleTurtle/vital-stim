@@ -51,11 +51,10 @@ public static class VitalStimRegistrar
                     Name = "Vital Stim surgical injector",
                     ShortName = "SURG",
                     Description =
-                        "Single-use 2-second emergency surgical stimulant injector (allows walking and hold-hotbar limb selection "
-                        + "with the bundled optional client plugin while sprint, jump, and prone remain blocked; stationary if run server-only). "
-                        + "Rapidly restores a destroyed non-vital limb (Stomach, arm, or leg) at a steep permanent max-HP penalty, followed by a brief "
-                        + "micro-regeneration burst and delayed hands tremor plus energy and hydration drain. "
-                        + "Consumed on use even at full health (always on SPT 5.0; while stimulator buffs are enabled on SPT 4.1).",
+                        "An experimental single-use emergency surgical stimulant designed for rapid field stabilization under fire. "
+                        + "Combines fast-acting tissue-bonding compounds with a brief cellular regeneration burst to restore a severely "
+                        + "damaged limb at the cost of heavy scar tissue and reduced tissue capacity. Permitted for emergency trauma "
+                        + "use only; causes delayed neuromuscular tremor and rapid metabolic depletion.",
                 },
             },
             OverrideProperties = new TemplateItemProperties

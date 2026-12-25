@@ -1,4 +1,4 @@
-Initial SPT `5.0.x` release adding the `SURG` single-use `1x1` emergency surgical stimulant injector and an optional walking client plugin.
+Initial SPT `5.0.x` release adding the `SURG` single-use `1x1` emergency surgical stimulant injector and an optional client plugin.
 
 - Restores a destroyed non-vital limb (Stomach, arm, or leg) in `2` seconds at `15%` to `30%` retained max HP, followed by `+1.5 HP/s` for `10s` and a `20s`-delayed `30s` Hands Tremor plus `-10` Energy and `-10` Hydration drain.
 - Includes an optional `BepInEx/plugins/VitalStim/` client plugin with an `F12` toggle (`Allow Walking While Injecting`, default `true`) to allow walking (no sprint, jump, or prone) during surgical stim injections, plus hold-hotbar limb selection for blacked non-vital limbs and multi-use loop prevention; toggle walking off in `F12` or delete that folder for stationary server-only play.

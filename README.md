@@ -8,8 +8,8 @@ The server mod (`SPT_Runtime/user/mods/VitalStim/`) runs 100% standalone with ze
 
 | Your SPT Version | Archive | Notes |
 | :--- | :--- | :--- |
-| SPT `5.0.x` | `VitalStim-2.0.0.zip` | `.NET 10` (`~5.0.0`), standalone server mod with Server Information Center config editor + optional IL2CPP walking client plugin |
-| SPT `4.1.x` | `VitalStim-1.0.0.zip` | `.NET 10` (`~4.1.0`), standalone server mod with Server Information Center config editor + optional Mono walking client plugin |
+| SPT `5.0.x` | `VitalStim-2.0.0.zip` | `.NET 10` (`~5.0.0`), standalone server mod with Server Information Center config editor + optional IL2CPP client plugin (walking and limb targeting) |
+| SPT `4.1.x` | `VitalStim-1.0.0.zip` | `.NET 10` (`~4.1.0`), standalone server mod with Server Information Center config editor + optional Mono client plugin (walking and limb targeting) |
 
 ## What it does
 
@@ -32,7 +32,7 @@ The server mod (`SPT_Runtime/user/mods/VitalStim/`) runs 100% standalone with ze
    <SPT_Root>/
    ├── BepInEx/
    │   └── plugins/
-   │       └── VitalStim/                  # Optional walking client plugin (delete for stationary server-only)
+   │       └── VitalStim/                  # Optional client plugin (delete for server-only)
    │           ├── LICENSE
    │           ├── VitalStim.Client.Core.dll
    │           └── VitalStim.Client.dll

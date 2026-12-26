@@ -1,3 +1,4 @@
+using EFT;
 using EFT.HealthSystem;
 using EFT.InventoryLogic;
 using VitalStim.Client.Core;
@@ -34,6 +35,26 @@ internal readonly struct SurgicalStimItemInfo
 
 internal static class SurgicalStimItemHelper
 {
+    internal static bool IsAiPlayer(Player? player) =>
+        player != null && (player.IsAI || (player.AIData != null && player.AIData.IsAI));
+
+    internal static bool IsAiController(ActiveHealthController? controller)
+    {
+        if (controller == null)
+        {
+            return false;
+        }
+
+#if !SPT41
+        if (controller.WasCollected)
+        {
+            return false;
+        }
+#endif
+
+        return IsAiPlayer(controller.Player);
+    }
+
     internal static bool TryInspect(Item? item, out SurgicalStimItemInfo info)
     {
         info = default;

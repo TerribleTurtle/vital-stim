@@ -31,7 +31,7 @@ Edit server settings live in SPT's built-in Server Information Center Config Edi
 - Toggle trader stock, Medstation crafting, loot spawns, or stimulator buffs independently.
 - Tune uses (`maxHpResource`), `useTimeSeconds`, `healthPenaltyMin` / `healthPenaltyMax`, `backgroundColor`, regen/debuff timings, and rouble prices.
 - If `config.json` has a wrong field type, per-field salvage resets only that setting and preserves the rest of your file. Setting `"enabled": false` disables shop, craft, and loot injection while keeping the item template registered so existing saves load without errors.
-- Press `F12` -> **Vital Stim** in game to toggle `Allow Walking While Injecting` (default `true`) on or off at any time. Hold-hotbar limb selection, multi-use loop prevention, and the SPT `4.1` buff-enabled targeting fix remain active regardless of the walking toggle and defer cleanly to [Vital Surgery](https://sp-mod.com/mod/3693/vital-surgery).
+- Press `F12` -> **Vital Stim** in game to toggle `Allow Walking While Injecting` (default `true`) on or off at any time. Hold-hotbar limb selection, multi-use loop prevention, and the SPT `4.1` buff-enabled targeting fix remain active regardless of the walking toggle, leave AI bots on the vanilla path, and defer cleanly to [Vital Surgery](https://sp-mod.com/mod/3693/vital-surgery) (`v2.1.0+` / `v1.1.0+`) while keeping walking active when injecting `SURG` on a blacked Head or Thorax.
 
 ### Install
 
@@ -40,7 +40,7 @@ Edit server settings live in SPT's built-in Server Information Center Config Edi
 3. Want stationary surgery? Keep `BepInEx/plugins/VitalStim/` installed and switch off `Allow Walking While Injecting` in `F12` so targeting and loop fixes stay active.
 4. Start the server and check for `[VitalStim] Ready` in the server console.
 
-> **Server-only mode (optional):** You can run `SPT_Runtime/user/mods/VitalStim/` without `BepInEx/plugins/VitalStim/`, but note four side effects: injections stay stationary, hold-hotbar limb selection is unavailable, `maxHpResource >= 2` can loop on limb drag-and-drop, and on **SPT `4.1.x`** you must set `"enableStimulatorBuffs": false` in `config.json` (disabling regen and debuffs) or vanilla redirects surgery to `Head`.
+> **Server-only mode (optional):** You can run `SPT_Runtime/user/mods/VitalStim/` without `BepInEx/plugins/VitalStim/`, but standalone server-only mode has four side effects: injections stay stationary, hold-hotbar limb selection is unavailable, `maxHpResource >= 2` can loop on limb drag-and-drop, and on **SPT `4.1.x`** you must set `"enableStimulatorBuffs": false` in `config.json` (disabling regen and debuffs) or vanilla redirects surgery to `Head`. Pairing server-only `Vital Stim` with [Vital Surgery](https://sp-mod.com/mod/3693/vital-surgery) `v2.1.0+` (SPT `5.0.x`) or `v1.1.0+` (SPT `4.1.x`) automatically covers the last three items, leaving walking while injecting as the only feature exclusive to `BepInEx/plugins/VitalStim/`.
 {.is-warning}
 
 For FIKA co-op, install `SPT_Runtime/user/mods/VitalStim/` on the SPT server host and `BepInEx/plugins/VitalStim/` on player clients (not needed on Headless hosts).

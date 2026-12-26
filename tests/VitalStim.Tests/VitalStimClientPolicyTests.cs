@@ -249,21 +249,46 @@ public sealed class VitalStimClientPolicyTests
     }
 
     [Theory]
-    [InlineData(true, true, true, true)]
-    [InlineData(false, true, true, false)]
-    [InlineData(true, false, true, false)]
-    [InlineData(true, true, false, false)]
-    [InlineData(false, false, false, false)]
-    public void ShouldBlockContinueLoop_OnlyBlocksVanillaContinuationForSurgicalStimulators(
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    public void ShouldExposeInLimbSelector_ReturnsFalse_WhenHandsNotReadyOrControllerIsAi(
+        bool isReadyToApply,
+        bool isAi)
+    {
+        bool actual = SurgicalStimTargetingPolicy.ShouldExposeInLimbSelector(
+            isStimulatorItem: true,
+            affectsDestroyedPart: true,
+            isAlive: true,
+            hasMedKitComponent: true,
+            hpResource: 1f,
+            destroyedPartCost: 0f,
+            selectorAlreadyPopulated: false,
+            isReadyToApply: isReadyToApply,
+            isAi: isAi);
+
+        Assert.False(actual);
+    }
+
+    [Theory]
+    [InlineData(true, true, true, false, true)]
+    [InlineData(false, true, true, false, false)]
+    [InlineData(true, false, true, false, false)]
+    [InlineData(true, true, false, false, false)]
+    [InlineData(false, false, false, false, false)]
+    [InlineData(true, true, true, true, false)]
+    public void ShouldBlockContinueLoop_OnlyBlocksVanillaContinuationForNonAiSurgicalStimulators(
         bool vanillaWouldContinue,
         bool isStimulatorItem,
         bool affectsDestroyedPart,
+        bool isAi,
         bool expected)
     {
         bool actual = SurgicalStimTargetingPolicy.ShouldBlockContinueLoop(
             vanillaWouldContinue,
             isStimulatorItem,
-            affectsDestroyedPart);
+            affectsDestroyedPart,
+            isAi);
 
         Assert.Equal(expected, actual);
     }
@@ -315,6 +340,21 @@ public sealed class VitalStimClientPolicyTests
             hasStimulatorBuffs,
             vanillaResolvedPart,
             candidateLimb);
+
+        Assert.False(actual);
+    }
+
+    [Fact]
+    public void ShouldRedirectSpt41MedEffect_ReturnsFalse_ForAiBots()
+    {
+        bool actual = SurgicalStimTargetingPolicy.ShouldRedirectSpt41MedEffect(
+            runOriginal: true,
+            isStimulatorItem: true,
+            affectsDestroyedPart: true,
+            hasStimulatorBuffs: true,
+            vanillaResolvedPart: SurgicalStimBodyPart.Head,
+            candidateLimb: SurgicalStimBodyPart.LeftLeg,
+            isAi: true);
 
         Assert.False(actual);
     }

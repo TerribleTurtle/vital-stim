@@ -44,6 +44,12 @@ internal sealed class ActiveHealthControllerDoMedEffectPatch : ModulePatch
                 return true;
             }
 
+            bool isAi = SurgicalStimItemHelper.IsAiController(__instance);
+            if (isAi)
+            {
+                return true;
+            }
+
             if (!SurgicalStimItemHelper.TryInspect(item, out SurgicalStimItemInfo info)
                 || !info.AffectsDestroyedPart
                 || !info.HasStimulatorBuffs)
@@ -74,7 +80,8 @@ internal sealed class ActiveHealthControllerDoMedEffectPatch : ModulePatch
                 affectsDestroyedPart: info.AffectsDestroyedPart,
                 hasStimulatorBuffs: info.HasStimulatorBuffs,
                 vanillaResolvedPart: mappedVanilla,
-                candidateLimb: mappedCandidate))
+                candidateLimb: mappedCandidate,
+                isAi: isAi))
             {
                 return true;
             }

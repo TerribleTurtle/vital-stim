@@ -47,10 +47,26 @@ internal sealed class HealingLimbSelectorTryGetLimbsPatch : ModulePatch
                 return;
             }
 
+#if SPT41
+            if (healthController is not ActiveHealthController activeHealthController)
+            {
+                return;
+            }
+#else
+            ActiveHealthController? activeHealthController = healthController.TryCast<ActiveHealthController>();
+            if (activeHealthController == null || activeHealthController.WasCollected)
+            {
+                return;
+            }
+#endif
+
             if (!SurgicalStimItemHelper.TryInspect(item, out SurgicalStimItemInfo info))
             {
                 return;
             }
+
+            bool isAi = SurgicalStimItemHelper.IsAiController(activeHealthController);
+            bool isReadyToApply = activeHealthController.ReadyToApplyItem(item).Succeed;
 
             if (!SurgicalStimTargetingPolicy.ShouldExposeInLimbSelector(
                 isStimulatorItem: true,
@@ -59,7 +75,9 @@ internal sealed class HealingLimbSelectorTryGetLimbsPatch : ModulePatch
                 hasMedKitComponent: info.HasMedKitComponent,
                 hpResource: info.HpResource,
                 destroyedPartCost: info.DestroyedPartCost,
-                selectorAlreadyPopulated: __result))
+                selectorAlreadyPopulated: __result,
+                isReadyToApply: isReadyToApply,
+                isAi: isAi))
             {
                 return;
             }

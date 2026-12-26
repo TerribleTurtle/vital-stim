@@ -33,9 +33,11 @@ public static class SurgicalStimTargetingPolicy
         bool hasMedKitComponent,
         float hpResource,
         float destroyedPartCost,
-        bool selectorAlreadyPopulated = false)
+        bool selectorAlreadyPopulated = false,
+        bool isReadyToApply = true,
+        bool isAi = false)
     {
-        if (selectorAlreadyPopulated || !isStimulatorItem || !affectsDestroyedPart || !isAlive)
+        if (selectorAlreadyPopulated || !isStimulatorItem || !affectsDestroyedPart || !isAlive || !isReadyToApply || isAi)
         {
             return false;
         }
@@ -82,10 +84,12 @@ public static class SurgicalStimTargetingPolicy
     public static bool ShouldBlockContinueLoop(
         bool vanillaWouldContinue,
         bool isStimulatorItem,
-        bool affectsDestroyedPart) =>
+        bool affectsDestroyedPart,
+        bool isAi = false) =>
         vanillaWouldContinue
         && isStimulatorItem
-        && affectsDestroyedPart;
+        && affectsDestroyedPart
+        && !isAi;
 
     public static bool ShouldRedirectSpt41MedEffect(
         bool runOriginal,
@@ -93,11 +97,13 @@ public static class SurgicalStimTargetingPolicy
         bool affectsDestroyedPart,
         bool hasStimulatorBuffs,
         SurgicalStimBodyPart? vanillaResolvedPart,
-        SurgicalStimBodyPart? candidateLimb) =>
+        SurgicalStimBodyPart? candidateLimb,
+        bool isAi = false) =>
         runOriginal
         && isStimulatorItem
         && affectsDestroyedPart
         && hasStimulatorBuffs
+        && !isAi
         && vanillaResolvedPart == SurgicalStimBodyPart.Head
         && candidateLimb.HasValue
         && IsRepairableNonVitalLimb(candidateLimb.Value);

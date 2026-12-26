@@ -40,16 +40,20 @@ internal sealed class MedsInHandsOperationHaveToContinuePatch : ModulePatch
                 return;
             }
 
-            Item? item = __instance._controller?.Item;
+            Player.MedsController? controller = __instance._controller;
+            Item? item = controller?.Item;
             if (item == null || !SurgicalStimItemHelper.TryInspect(item, out SurgicalStimItemInfo info))
             {
                 return;
             }
 
+            bool isAi = SurgicalStimItemHelper.IsAiPlayer(controller?._player);
+
             if (!SurgicalStimTargetingPolicy.ShouldBlockContinueLoop(
                 vanillaWouldContinue: __result,
                 isStimulatorItem: true,
-                affectsDestroyedPart: info.AffectsDestroyedPart))
+                affectsDestroyedPart: info.AffectsDestroyedPart,
+                isAi: isAi))
             {
                 return;
             }

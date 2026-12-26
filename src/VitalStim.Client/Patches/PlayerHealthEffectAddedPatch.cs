@@ -92,7 +92,7 @@ internal sealed class PlayerHealthEffectAddedPatch : ModulePatch
                 isTargetBodyPartBroken = healthController == null || healthController.IsBodyPartBroken(rawBodyPart);
             }
 
-            bool isAi = __instance.IsAI || (__instance.AIData != null && __instance.AIData.IsAI);
+            bool isAi = SurgicalStimItemHelper.IsAiPlayer(__instance);
 
             SurgicalStimWalkContext context = new(
                 allowWalkingWhileInjecting: config.AllowWalkingWhileInjecting.Value,

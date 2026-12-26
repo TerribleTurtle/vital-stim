@@ -51,11 +51,13 @@ Adds a single-use `1x1` emergency surgical stimulant injector (`SURG`) for SPT `
 > Prefer stationary `2`-second surgery? Keep `BepInEx/plugins/VitalStim/` installed and switch off `Allow Walking While Injecting` in `F12` so hold-hotbar limb selection, multi-use loop prevention, and the SPT `4.1` targeting fix remain active.
 
 > [!WARNING]
-> **Running server-only (without `BepInEx/plugins/VitalStim/`):** `SPT_Runtime/user/mods/VitalStim/` has zero client dependencies and loads cleanly on its own, but omitting the client plugin has four side effects:
+> **Running server-only (without `BepInEx/plugins/VitalStim/`):** `SPT_Runtime/user/mods/VitalStim/` has zero client dependencies and loads cleanly on its own, but standalone server-only mode has four side effects:
 > 1. Injections lock movement (stationary, like a CMS/Surv12 kit).
 > 2. Hold-hotbar limb selection is unavailable (use quick-use auto-targeting or Health-screen drag-and-drop instead).
 > 3. Setting `maxHpResource` to `2` or higher causes a re-injection loop when targeting a specific limb via Health-screen drag-and-drop.
 > 4. On **SPT `4.1.x`**, you must set `"enableStimulatorBuffs": false` in `config.json` (disabling regen and debuffs) or vanilla targeting redirects surgery to `Head` and fails to restore blacked limbs.
+>
+> Pairing server-only `Vital Stim` with [Vital Surgery](https://sp-mod.com/mod/3693/vital-surgery) `v2.1.0+` (SPT `5.0.x`) or `v1.1.0+` (SPT `4.1.x`) automatically covers items 2–4 (hold-hotbar limb selection, multi-use loop prevention, and SPT `4.1` buff-enabled limb targeting), leaving walking while injecting as the only feature exclusive to `BepInEx/plugins/VitalStim/`.
 
 > [!NOTE]
 > FIKA Co-op: Install `SPT_Runtime/user/mods/VitalStim/` on the SPT server host and `BepInEx/plugins/VitalStim/` on player clients (not needed on Headless hosts).
@@ -71,7 +73,7 @@ Press `F12` in game and open **Vital Stim** (`BepInEx/config/com.terribleturtle.
 | `Allow Walking While Injecting` | `true` | Allows walking while injecting surgical stimulators such as `SURG`. Sprinting, jumping, prone, CMS/Surv12 kits, leg-fracture splints, and AI bots remain locked to vanilla behavior. |
 | `Verbose Diagnostic Logging` | `false` | Logs surgical stimulator movement-lock suppression and targeting decisions to `BepInEx/LogOutput.log` (Advanced). |
 
-Hold-hotbar limb selection (destroyed Stomach, arms, and legs only), multi-use (`maxHpResource >= 2`) loop prevention, and the SPT `4.1` buff-enabled limb targeting fix remain active whenever `BepInEx/plugins/VitalStim/` is installed, independent of `Allow Walking While Injecting`. Every client patch runs at `Priority.Low` and defers cleanly to companion surgery mods such as [Vital Surgery](https://sp-mod.com/mod/3693/vital-surgery).
+Hold-hotbar limb selection (destroyed Stomach, arms, and legs only), multi-use (`maxHpResource >= 2`) loop prevention, and the SPT `4.1` buff-enabled limb targeting fix remain active whenever `BepInEx/plugins/VitalStim/` is installed, independent of `Allow Walking While Injecting`. Every client patch runs at `Priority.Low`, leaves AI bots on the vanilla path, and defers cleanly to companion surgery mods such as [Vital Surgery](https://sp-mod.com/mod/3693/vital-surgery) (`v2.1.0+` for SPT `5.0.x` / `v1.1.0+` for SPT `4.1.x`) while keeping walking active when injecting `SURG` on a blacked Head or Thorax.
 
 ### Server mod (SIC `/configs` or `config.json`)
 

@@ -57,36 +57,16 @@ internal sealed class PlayerHealthEffectAddedPatch : ModulePatch
 #endif
 
             Item? medItem = medEffect.MedItem;
-            if (medItem == null)
+            if (medItem == null || !SurgicalStimItemHelper.TryInspect(medItem, out SurgicalStimItemInfo info))
             {
                 return true;
             }
-
-#if SPT41
-            bool isStimulatorItem = medItem is Stimulator;
-#else
-            bool isStimulatorItem = medItem.TryCast<Stimulator>() != null;
-#endif
-            if (!isStimulatorItem)
-            {
-                return true;
-            }
-
-            HealthEffectsComponent? healthEffects = medItem.GetItemComponent<HealthEffectsComponent>();
-            if (healthEffects == null)
-            {
-                return true;
-            }
-
-            var damageEffects = healthEffects.DamageEffects;
-            bool affectsDestroyedPart = damageEffects != null && damageEffects.ContainsKey(EDamageEffectType.DestroyedPart);
-            bool affectsFracture = damageEffects != null && damageEffects.ContainsKey(EDamageEffectType.Fracture);
 
             EBodyPart rawBodyPart = effect.BodyPart;
-            SurgicalStimBodyPart mappedBodyPart = MapBodyPart(rawBodyPart);
+            SurgicalStimBodyPart mappedBodyPart = SurgicalStimItemHelper.MapBodyPart(rawBodyPart);
 
             bool isTargetBodyPartBroken = false;
-            if (SurgicalStimWalkPolicy.IsLegBodyPart(mappedBodyPart) && affectsFracture)
+            if (SurgicalStimWalkPolicy.IsLegBodyPart(mappedBodyPart) && info.AffectsFracture)
             {
                 IHealthController? healthController = __instance.HealthController;
                 isTargetBodyPartBroken = healthController == null || healthController.IsBodyPartBroken(rawBodyPart);
@@ -98,9 +78,9 @@ internal sealed class PlayerHealthEffectAddedPatch : ModulePatch
                 allowWalkingWhileInjecting: config.AllowWalkingWhileInjecting.Value,
                 isYourPlayer: __instance.IsYourPlayer,
                 isAi: isAi,
-                isStimulatorItem: isStimulatorItem,
-                affectsDestroyedPart: affectsDestroyedPart,
-                affectsFracture: affectsFracture,
+                isStimulatorItem: true,
+                affectsDestroyedPart: info.AffectsDestroyedPart,
+                affectsFracture: info.AffectsFracture,
                 bodyPart: mappedBodyPart,
                 isTargetBodyPartBroken: isTargetBodyPartBroken);
 
@@ -155,16 +135,4 @@ internal sealed class PlayerHealthEffectAddedPatch : ModulePatch
                 $"Failed to notify HealthNegativeEffect skill after suppressing HealingLegs: {ex.Message}");
         }
     }
-
-    private static SurgicalStimBodyPart MapBodyPart(EBodyPart bodyPart) => bodyPart switch
-    {
-        EBodyPart.Head => SurgicalStimBodyPart.Head,
-        EBodyPart.Chest => SurgicalStimBodyPart.Chest,
-        EBodyPart.Stomach => SurgicalStimBodyPart.Stomach,
-        EBodyPart.LeftArm => SurgicalStimBodyPart.LeftArm,
-        EBodyPart.RightArm => SurgicalStimBodyPart.RightArm,
-        EBodyPart.LeftLeg => SurgicalStimBodyPart.LeftLeg,
-        EBodyPart.RightLeg => SurgicalStimBodyPart.RightLeg,
-        _ => SurgicalStimBodyPart.Other,
-    };
 }

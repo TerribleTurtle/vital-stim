@@ -9,11 +9,6 @@ using SPTarkov.Server.Core.Models.Enums.Hideout;
 using SPTarkov.Server.Core.Models.Spt.Tables;
 using SPTarkov.Server.Web.Models.Configs;
 using VitalStim.Server;
-#if SPT41
-using StimulatorBuffModel = SPTarkov.Server.Core.Models.Spt.Tables.Buff;
-#else
-using StimulatorBuffModel = SPTarkov.Server.Core.Models.Spt.Tables.Globals.StimulatorBuff;
-#endif
 
 namespace VitalStim.Tests;
 
@@ -337,27 +332,11 @@ public sealed class VitalStimEconomyAndSicTests
                     [new MongoId(VitalStimConstants.CmsTemplateId)] = 30000,
                 });
 
-            Trader therapist = new()
-            {
-                Base = new TraderBase { Id = new MongoId(VitalStimConstants.TherapistTraderId), Name = "Therapist" },
-                Dialogue = [],
-                QuestAssort = [],
-                Assort = new TraderAssort
-                {
-                    Items = [],
-                    BarterScheme = [],
-                    LoyalLevelItems = [],
-                },
-            };
-
-            TradersTable tradersTable = new()
-            {
-                [new MongoId(VitalStimConstants.TherapistTraderId)] = therapist,
-            };
+            (TradersTable tradersTable, Trader therapist) = VitalStimTestHelpers.CreateTherapistTable();
 
             HideoutTable hideoutTable = CreateHideoutTable();
 
-            NoOpLogger<VitalStimConfigEditorProvider> logger = new();
+            RecordingLogger<VitalStimConfigEditorProvider> logger = new();
             VitalStimConfigEditorProvider provider = new(
                 configState,
                 globalTable,
@@ -373,6 +352,10 @@ public sealed class VitalStimEconomyAndSicTests
 #if !SPT41
             Assert.False(registration.UsePresets);
 #endif
+            Assert.NotNull(registration.ApplyToRuntimeAsync);
+            // SPT Web passes stale Registration.RuntimeConfig into OnAppliedToRuntimeAsync;
+            // keeping it null prevents live edits from silently rolling back.
+            Assert.Null(registration.OnAppliedToRuntimeAsync);
 
             VitalStimConfig updated = new()
             {
@@ -386,19 +369,28 @@ public sealed class VitalStimEconomyAndSicTests
             };
 
             await registration.SaveToDiskAsync!(updated, CancellationToken.None);
-            await registration.OnAppliedToRuntimeAsync!(updated, CancellationToken.None);
+            await registration.ApplyToRuntimeAsync!(updated, CancellationToken.None);
 
+            Assert.Equal(updated, configState.Current);
+            Assert.Equal(updated, Assert.Single(provider.GetConfigs()).RuntimeConfig);
             Assert.Equal(2, templateTable.Items[itemId].Properties!.MaxHpResource);
             Assert.Equal(30000, templateTable.Handbook.Items[0].Price);
             Assert.Equal(54000, templateTable.Prices[itemId]);
             Assert.Equal(4, therapist.Assort.LoyalLevelItems[new MongoId(VitalStimConstants.TherapistAssortItemId)]);
             Assert.NotNull(hideoutTable.Production.Recipes);
             Assert.Single(hideoutTable.Production.Recipes);
+            Assert.Empty(logger.Warnings);
+
+            // Out-of-range edit sanitizes and logs exactly once per invalid field during live apply.
+            await registration.ApplyToRuntimeAsync!(updated with { TherapistLoyaltyLevel = 9 }, CancellationToken.None);
+            Assert.Equal(4, configState.Current.TherapistLoyaltyLevel);
+            Assert.Single(logger.Warnings, w => w.Contains("therapistLoyaltyLevel", StringComparison.Ordinal));
 
             // Toggling SafeUninstallMode live removes Therapist offer and Medstation craft while keeping item template.
             VitalStimConfig uninstallConfig = updated with { SafeUninstallMode = true };
-            await registration.OnAppliedToRuntimeAsync!(uninstallConfig, CancellationToken.None);
+            await registration.ApplyToRuntimeAsync!(uninstallConfig, CancellationToken.None);
 
+            Assert.Equal(uninstallConfig, configState.Current);
             Assert.Empty(therapist.Assort.Items);
             Assert.Empty(hideoutTable.Production.Recipes);
             Assert.True(templateTable.Items.ContainsKey(itemId));
@@ -466,13 +458,15 @@ public sealed class VitalStimEconomyAndSicTests
         target.GetType().GetProperty(propertyName)!.SetValue(target, value);
     }
 
-    private sealed class NoOpLogger<T> : ISptLogger<T>
+    private sealed class RecordingLogger<T> : ISptLogger<T>
     {
+        public List<string> Warnings { get; } = [];
+
         public bool IsLogEnabled(LogLevel logLevel) => false;
         public void Log(LogLevel logLevel, string data, Spectre.Console.Color? textColor = null, Spectre.Console.Color? backgroundColor = null, Exception? ex = null) { }
         public void LogWithColor(string data, Spectre.Console.Color? textColor = null, Spectre.Console.Color? backgroundColor = null, Exception? ex = null) { }
         public void Error(string data, Exception? ex = null) { }
-        public void Warning(string data, Exception? ex = null) { }
+        public void Warning(string data, Exception? ex = null) => Warnings.Add(data);
         public void Success(string data, Exception? ex = null) { }
         public void Info(string data, Exception? ex = null) { }
         public void Debug(string data, Exception? ex = null) { }

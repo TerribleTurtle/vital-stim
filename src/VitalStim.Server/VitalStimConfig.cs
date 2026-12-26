@@ -154,13 +154,6 @@ public static class VitalStimConfigLoader
         AllowTrailingCommas = true,
     };
 
-    public static (VitalStimConfig Config, IReadOnlyList<string> Warnings) LoadFromDirectory(string modDirectory)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(modDirectory);
-        string configPath = Path.Combine(modDirectory, VitalStimConstants.ConfigFileName);
-        return LoadFromFile(configPath);
-    }
-
     public static (VitalStimConfig Config, IReadOnlyList<string> Warnings) LoadFromFile(string configPath)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(configPath);

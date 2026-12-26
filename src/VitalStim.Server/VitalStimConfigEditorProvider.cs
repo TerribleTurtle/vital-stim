@@ -35,7 +35,6 @@ public sealed class VitalStimConfigEditorProvider(
             LoadFromDiskAsync = LoadFromDiskAsync,
             SaveToDiskAsync = SaveToDiskAsync,
             ApplyToRuntimeAsync = ApplyToRuntimeAsync,
-            OnAppliedToRuntimeAsync = OnAppliedToRuntimeAsync,
         };
     }
 
@@ -49,25 +48,34 @@ public sealed class VitalStimConfigEditorProvider(
 
     internal async ValueTask SaveToDiskAsync(object updatedConfig, CancellationToken cancellationToken)
     {
-        VitalStimConfig sanitized = ExtractAndSanitize(updatedConfig);
-        await VitalStimConfigLoader.SaveToFileAsync(configState.ConfigFilePath, sanitized, cancellationToken).ConfigureAwait(false);
+        VitalStimConfig toSave;
+        if (updatedConfig is VitalStimConfig typed)
+        {
+            (toSave, IReadOnlyList<string> warnings) = VitalStimConfigLoader.Sanitize(typed);
+            LogWarnings(warnings);
+        }
+        else
+        {
+            logger.Warning($"[{VitalStimConstants.ModName}] Unexpected SIC config type '{updatedConfig?.GetType().Name ?? "null"}'; keeping current config.");
+            toSave = configState.Current;
+        }
+
+        await VitalStimConfigLoader.SaveToFileAsync(configState.ConfigFilePath, toSave, cancellationToken).ConfigureAwait(false);
     }
 
     internal ValueTask ApplyToRuntimeAsync(object updatedConfig, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        VitalStimConfig sanitized = ExtractAndSanitize(updatedConfig);
-        configState.Update(sanitized);
-        return ValueTask.CompletedTask;
-    }
-
-    internal ValueTask OnAppliedToRuntimeAsync(object updatedConfig, CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
         try
         {
-            VitalStimConfig sanitized = ExtractAndSanitize(updatedConfig);
-            configState.Update(sanitized);
+            if (updatedConfig is not VitalStimConfig typed)
+            {
+                logger.Warning($"[{VitalStimConstants.ModName}] Unexpected SIC config type '{updatedConfig?.GetType().Name ?? "null"}'; keeping current config.");
+                return ValueTask.CompletedTask;
+            }
+
+            (VitalStimConfig sanitized, IReadOnlyList<string> warnings) = configState.Update(typed);
+            LogWarnings(warnings);
 
             VitalStimApplySummary summary = VitalStimRegistrar.ApplyRuntimeConfig(
                 globalTable,
@@ -95,19 +103,6 @@ public sealed class VitalStimConfigEditorProvider(
         }
 
         return ValueTask.CompletedTask;
-    }
-
-    private VitalStimConfig ExtractAndSanitize(object candidate)
-    {
-        if (candidate is not VitalStimConfig typed)
-        {
-            logger.Warning($"[{VitalStimConstants.ModName}] Unexpected SIC config type '{candidate?.GetType().Name ?? "null"}'; keeping current config.");
-            return configState.Current;
-        }
-
-        (VitalStimConfig sanitized, IReadOnlyList<string> warnings) = VitalStimConfigLoader.Sanitize(typed);
-        LogWarnings(warnings);
-        return sanitized;
     }
 
     private void LogWarnings(IReadOnlyList<string> warnings)

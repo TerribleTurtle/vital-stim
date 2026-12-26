@@ -31,6 +31,8 @@ public static class VitalStimRegistrar
         ArgumentNullException.ThrowIfNull(config);
 
         double fleaPrice = resolvedFleaPrice ?? Math.Max(config.FleaPriceRoubles, config.HandbookPriceRoubles);
+        TemplateItemProperties overrideProperties = new();
+        ApplyItemProperties(overrideProperties, config);
 
         return new NewItemFromCloneDetails
         {
@@ -56,16 +58,18 @@ public static class VitalStimRegistrar
                         + "scarring, delayed tremor, and metabolic drain.",
                 },
             },
-            OverrideProperties = new TemplateItemProperties
-            {
-                MaxHpResource = config.MaxHpResource,
-                MedUseTime = config.UseTimeSeconds,
-                HpResourceRate = 0,
-                BackgroundColor = config.BackgroundColor,
-                StimulatorBuffs = config.EnableStimulatorBuffs ? VitalStimConstants.BuffKey : string.Empty,
-                EffectsDamage = BuildDestroyedPartEffects(config),
-            },
+            OverrideProperties = overrideProperties,
         };
+    }
+
+    private static void ApplyItemProperties(TemplateItemProperties target, VitalStimConfig config)
+    {
+        target.MaxHpResource = config.MaxHpResource;
+        target.MedUseTime = config.UseTimeSeconds;
+        target.HpResourceRate = 0;
+        target.BackgroundColor = config.BackgroundColor;
+        target.StimulatorBuffs = config.EnableStimulatorBuffs ? VitalStimConstants.BuffKey : string.Empty;
+        target.EffectsDamage = BuildDestroyedPartEffects(config);
     }
 
     public static Dictionary<DamageEffectType, EffectsDamageProperties> BuildDestroyedPartEffects(VitalStimConfig config)
@@ -217,12 +221,7 @@ public static class VitalStimRegistrar
             && templateTable.Items.TryGetValue(itemId, out TemplateItem? item)
             && item.Properties is not null)
         {
-            item.Properties.MaxHpResource = config.MaxHpResource;
-            item.Properties.MedUseTime = config.UseTimeSeconds;
-            item.Properties.HpResourceRate = 0;
-            item.Properties.BackgroundColor = config.BackgroundColor;
-            item.Properties.StimulatorBuffs = config.EnableStimulatorBuffs ? VitalStimConstants.BuffKey : string.Empty;
-            item.Properties.EffectsDamage = BuildDestroyedPartEffects(config);
+            ApplyItemProperties(item.Properties, config);
         }
 
         if (templateTable.Handbook?.Items is not null)
@@ -487,10 +486,7 @@ public static class VitalStimRegistrar
         MongoId donorId = new(VitalStimConstants.DonorStimTemplateId);
         MongoId propitalId = new(VitalStimConstants.PropitalTemplateId);
 
-        bool shouldSpawn = config.Enabled
-            && !config.SafeUninstallMode
-            && config.EnableLootSpawns
-            && config.LootSpawnWeightMultiplier > 0;
+        bool shouldSpawn = ShouldSpawnLoot(config);
 
         int addedCount = 0;
 
@@ -564,10 +560,7 @@ public static class VitalStimRegistrar
         MongoId vitalStimId = new(VitalStimConstants.VitalStimTemplateId);
         MongoId donorId = new(VitalStimConstants.DonorStimTemplateId);
 
-        bool shouldSpawn = config.Enabled
-            && !config.SafeUninstallMode
-            && config.EnableLootSpawns
-            && config.LootSpawnWeightMultiplier > 0;
+        bool shouldSpawn = ShouldSpawnLoot(config);
 
         int addedCount = 0;
 
@@ -640,4 +633,10 @@ public static class VitalStimRegistrar
 
         return addedCount;
     }
+
+    private static bool ShouldSpawnLoot(VitalStimConfig config) =>
+        config.Enabled
+        && !config.SafeUninstallMode
+        && config.EnableLootSpawns
+        && config.LootSpawnWeightMultiplier > 0;
 }

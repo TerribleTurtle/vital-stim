@@ -119,11 +119,25 @@ public sealed class VitalStimRegistrationTests
     [Fact]
     public void RepoConfigJson_LoadsCleanlyWithZeroWarningsAndMatchesCSharpDefaults()
     {
-        string repoRoot = FindRepoRoot();
-        (VitalStimConfig config, IReadOnlyList<string> warnings) = VitalStimConfigLoader.LoadFromDirectory(repoRoot);
+        string repoRoot = VitalStimTestHelpers.FindRepoRoot();
+        string configPath = System.IO.Path.Combine(repoRoot, VitalStimConstants.ConfigFileName);
+        (VitalStimConfig config, IReadOnlyList<string> warnings) = VitalStimConfigLoader.LoadFromFile(configPath);
 
         Assert.Empty(warnings);
         Assert.Equal(new VitalStimConfig(), config);
+
+        using JsonDocument doc = JsonDocument.Parse(File.ReadAllText(configPath));
+        HashSet<string> jsonKeys = doc.RootElement
+            .EnumerateObject()
+            .Select(p => p.Name)
+            .ToHashSet(StringComparer.Ordinal);
+        HashSet<string> expectedKeys = typeof(VitalStimConfig)
+            .GetProperties(BindingFlags.Public | BindingFlags.Instance)
+            .Select(p => JsonNamingPolicy.CamelCase.ConvertName(p.Name))
+            .ToHashSet(StringComparer.Ordinal);
+
+        Assert.True(expectedKeys.SetEquals(jsonKeys),
+            $"config.json keys diverged from VitalStimConfig properties. Missing: [{string.Join(", ", expectedKeys.Except(jsonKeys))}]; Extra: [{string.Join(", ", jsonKeys.Except(expectedKeys))}].");
     }
 
     [Theory]
@@ -219,23 +233,7 @@ public sealed class VitalStimRegistrationTests
     [Fact]
     public void AddTherapistOffer_IsIdempotentAndWritesExpectedAssortEntry()
     {
-        Trader therapist = new()
-        {
-            Base = new TraderBase { Id = new MongoId(VitalStimConstants.TherapistTraderId), Name = "Therapist" },
-            Dialogue = [],
-            QuestAssort = [],
-            Assort = new TraderAssort
-            {
-                Items = [],
-                BarterScheme = [],
-                LoyalLevelItems = [],
-            },
-        };
-
-        TradersTable table = new()
-        {
-            [new MongoId(VitalStimConstants.TherapistTraderId)] = therapist,
-        };
+        (TradersTable table, Trader therapist) = VitalStimTestHelpers.CreateTherapistTable();
 
         VitalStimConfig config = new()
         {
@@ -472,7 +470,7 @@ public sealed class VitalStimRegistrationTests
             }
         }
 
-        string repoRoot = FindRepoRoot();
+        string repoRoot = VitalStimTestHelpers.FindRepoRoot();
         string dotEnvPath = System.IO.Path.Combine(repoRoot, ".env");
         if (File.Exists(dotEnvPath))
         {
@@ -517,21 +515,5 @@ public sealed class VitalStimRegistrationTests
         }
 
         return resolved.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-    }
-
-    private static string FindRepoRoot()
-    {
-        DirectoryInfo? current = new(AppContext.BaseDirectory);
-        while (current is not null)
-        {
-            if (File.Exists(System.IO.Path.Combine(current.FullName, "VitalStim.slnx")))
-            {
-                return current.FullName;
-            }
-
-            current = current.Parent;
-        }
-
-        throw new DirectoryNotFoundException($"Could not locate VitalStim.slnx above '{AppContext.BaseDirectory}'.");
     }
 }

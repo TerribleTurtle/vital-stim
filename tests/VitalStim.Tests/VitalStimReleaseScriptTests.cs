@@ -11,7 +11,7 @@ public sealed class VitalStimReleaseScriptTests
     [Fact]
     public void ServerAndClientCsproj_IsolateReleaseOutputPathsBySptTarget()
     {
-        string repoRoot = FindRepoRoot();
+        string repoRoot = VitalStimTestHelpers.FindRepoRoot();
         string serverCsprojPath = Path.Combine(repoRoot, "src", "VitalStim.Server", "VitalStim.Server.csproj");
         string serverXml = File.ReadAllText(serverCsprojPath, Encoding.UTF8);
 
@@ -28,7 +28,7 @@ public sealed class VitalStimReleaseScriptTests
     [Fact]
     public void ReleaseScript_BumpVersion_UpdatesBothSpt50AndSpt41TracksIndependently()
     {
-        string repoRoot = FindRepoRoot();
+        string repoRoot = VitalStimTestHelpers.FindRepoRoot();
         string tempRepo = Path.Combine(Path.GetTempPath(), $"vitalstim_bump_{Guid.NewGuid():N}");
 
         try
@@ -77,7 +77,7 @@ public sealed class VitalStimReleaseScriptTests
     [Fact]
     public void ReleaseScript_ZipPathPackageOnly_EnforcesServerAndClientDllMetadataAndConfigPayloads()
     {
-        string repoRoot = FindRepoRoot();
+        string repoRoot = VitalStimTestHelpers.FindRepoRoot();
         string tempDir = Path.Combine(Path.GetTempPath(), $"vitalstim_zipcheck_{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempDir);
 
@@ -243,21 +243,5 @@ public sealed class VitalStimReleaseScriptTests
         string stderr = proc.StandardError.ReadToEnd();
         proc.WaitForExit();
         return (proc.ExitCode, $"{stdout}\n{stderr}");
-    }
-
-    private static string FindRepoRoot()
-    {
-        DirectoryInfo? current = new(AppContext.BaseDirectory);
-        while (current is not null)
-        {
-            if (File.Exists(Path.Combine(current.FullName, "VitalStim.slnx")))
-            {
-                return current.FullName;
-            }
-
-            current = current.Parent;
-        }
-
-        throw new DirectoryNotFoundException($"Could not locate VitalStim.slnx above '{AppContext.BaseDirectory}'.");
     }
 }

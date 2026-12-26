@@ -42,12 +42,7 @@ public sealed class VitalStimPlugin(
     {
         try
         {
-            string modDir = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location)
-                ?? AppContext.BaseDirectory;
-            string configPath = Path.Combine(modDir, VitalStimConstants.ConfigFileName);
-            configState.ConfigurePath(configPath);
-
-            (VitalStimConfig loadedConfig, IReadOnlyList<string> loadWarnings) = VitalStimConfigLoader.LoadFromFile(configPath);
+            (VitalStimConfig loadedConfig, IReadOnlyList<string> loadWarnings) = VitalStimConfigLoader.LoadFromFile(configState.ConfigFilePath);
             (VitalStimConfig config, IReadOnlyList<string> stateWarnings) = configState.Update(loadedConfig);
 
             foreach (string warning in loadWarnings.Concat(stateWarnings))

@@ -275,14 +275,13 @@ public static class VitalStimSafeUninstallService
                     continue;
                 }
 
-                HashSet<MongoId> removedIds = CollectMatchingAndDescendantIds(message.Items.Data, templateId);
-                if (removedIds.Count == 0)
+                bool claimableReward = message.HasRewards == true && message.RewardCollected != true;
+                int removedHere = ScrubItemList(message.Items.Data, templateId);
+                if (removedHere == 0)
                 {
                     continue;
                 }
 
-                bool claimableReward = message.HasRewards == true && message.RewardCollected != true;
-                int removedHere = message.Items.Data.RemoveAll(item => removedIds.Contains(item.Id));
                 removed += removedHere;
                 if (claimableReward)
                 {
@@ -310,16 +309,7 @@ public static class VitalStimSafeUninstallService
         int removed = 0;
         foreach (Insurance insurance in insuranceList)
         {
-            if (insurance?.Items is null)
-            {
-                continue;
-            }
-
-            HashSet<MongoId> removedIds = CollectMatchingAndDescendantIds(insurance.Items, templateId);
-            if (removedIds.Count > 0)
-            {
-                removed += insurance.Items.RemoveAll(item => removedIds.Contains(item.Id));
-            }
+            removed += ScrubItemList(insurance?.Items, templateId);
         }
 
         return removed;
@@ -335,16 +325,7 @@ public static class VitalStimSafeUninstallService
         int removed = 0;
         foreach (BtrDelivery delivery in btrList)
         {
-            if (delivery?.Items is null)
-            {
-                continue;
-            }
-
-            HashSet<MongoId> removedIds = CollectMatchingAndDescendantIds(delivery.Items, templateId);
-            if (removedIds.Count > 0)
-            {
-                removed += delivery.Items.RemoveAll(item => removedIds.Contains(item.Id));
-            }
+            removed += ScrubItemList(delivery?.Items, templateId);
         }
 
         return removed;
@@ -361,12 +342,7 @@ public static class VitalStimSafeUninstallService
 
         foreach ((MongoId key, Production? production) in hideout.Production)
         {
-            bool matchesRecipe = key == recipeId || production?.RecipeId == recipeId;
-            bool matchesProduct = production?.Products?.Any(item => item.Template == templateId) == true;
-            bool matchesGiven = production?.GivenItemsInStart?.Any(item => item.Template == templateId) == true;
-            bool matchesTools = production?.SptRequiredTools?.Any(item => item.Template == templateId) == true;
-
-            if (matchesRecipe || matchesProduct || matchesGiven || matchesTools)
+            if (MatchesHideoutProduction(key, production, templateId, recipeId))
             {
                 keysToRemove.Add(key);
             }
@@ -433,16 +409,7 @@ public static class VitalStimSafeUninstallService
         {
             foreach (EquipmentBuild build in userBuilds.EquipmentBuilds)
             {
-                if (build?.Items is null)
-                {
-                    continue;
-                }
-
-                HashSet<MongoId> removedIds = CollectMatchingAndDescendantIds(build.Items, templateId);
-                if (removedIds.Count > 0)
-                {
-                    removed += build.Items.RemoveAll(item => removedIds.Contains(item.Id));
-                }
+                removed += ScrubItemList(build?.Items, templateId);
             }
         }
 
@@ -450,16 +417,7 @@ public static class VitalStimSafeUninstallService
         {
             foreach (WeaponBuild build in userBuilds.WeaponBuilds)
             {
-                if (build?.Items is null)
-                {
-                    continue;
-                }
-
-                HashSet<MongoId> removedIds = CollectMatchingAndDescendantIds(build.Items, templateId);
-                if (removedIds.Count > 0)
-                {
-                    removed += build.Items.RemoveAll(item => removedIds.Contains(item.Id));
-                }
+                removed += ScrubItemList(build?.Items, templateId);
             }
         }
 
@@ -504,11 +462,7 @@ public static class VitalStimSafeUninstallService
         {
             foreach ((MongoId key, Production? production) in character.Hideout.Production)
             {
-                if (key == recipeId
-                    || production?.RecipeId == recipeId
-                    || production?.Products?.Any(item => item.Template == templateId) == true
-                    || production?.GivenItemsInStart?.Any(item => item.Template == templateId) == true
-                    || production?.SptRequiredTools?.Any(item => item.Template == templateId) == true)
+                if (MatchesHideoutProduction(key, production, templateId, recipeId))
                 {
                     count++;
                 }
@@ -543,6 +497,30 @@ public static class VitalStimSafeUninstallService
 
         return count;
     }
+
+    private static int ScrubItemList(List<Item>? items, MongoId templateId)
+    {
+        if (items is null)
+        {
+            return 0;
+        }
+
+        HashSet<MongoId> removedIds = CollectMatchingAndDescendantIds(items, templateId);
+        return removedIds.Count > 0
+            ? items.RemoveAll(item => removedIds.Contains(item.Id))
+            : 0;
+    }
+
+    private static bool MatchesHideoutProduction(
+        MongoId key,
+        Production? production,
+        MongoId templateId,
+        MongoId recipeId) =>
+        key == recipeId
+        || production?.RecipeId == recipeId
+        || production?.Products?.Any(item => item.Template == templateId) == true
+        || production?.GivenItemsInStart?.Any(item => item.Template == templateId) == true
+        || production?.SptRequiredTools?.Any(item => item.Template == templateId) == true;
 
     private static HashSet<MongoId> CollectMatchingAndDescendantIds(List<Item> items, MongoId templateId)
     {
@@ -629,7 +607,7 @@ public sealed class VitalStimSafeUninstallHook(
                         config.HandbookPriceRoubles);
                     if (refundStacks.Count > 0)
                     {
-                        long refundAmount = (long)Math.Round(report.RefundableItemCount * config.HandbookPriceRoubles);
+                        long refundAmount = refundStacks.Sum(stack => (long)(stack.Upd?.StackObjectsCount ?? 0));
                         totalRefundedRoubles += refundAmount;
 
                         mailSendService.SendSystemMessageToPlayer(

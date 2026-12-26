@@ -12,6 +12,7 @@ internal readonly struct SurgicalStimItemInfo
         HealthEffectsComponent healthEffects,
         MedKitComponent? medKit,
         bool affectsDestroyedPart,
+        bool affectsFracture,
         float destroyedPartCost,
         bool hasStimulatorBuffs)
     {
@@ -19,6 +20,7 @@ internal readonly struct SurgicalStimItemInfo
         HealthEffects = healthEffects;
         MedKit = medKit;
         AffectsDestroyedPart = affectsDestroyedPart;
+        AffectsFracture = affectsFracture;
         DestroyedPartCost = destroyedPartCost;
         HasStimulatorBuffs = hasStimulatorBuffs;
     }
@@ -27,6 +29,7 @@ internal readonly struct SurgicalStimItemInfo
     public HealthEffectsComponent HealthEffects { get; }
     public MedKitComponent? MedKit { get; }
     public bool AffectsDestroyedPart { get; }
+    public bool AffectsFracture { get; }
     public float DestroyedPartCost { get; }
     public bool HasStimulatorBuffs { get; }
     public bool HasMedKitComponent => MedKit != null;
@@ -83,14 +86,19 @@ internal static class SurgicalStimItemHelper
         }
 
         bool affectsDestroyedPart = false;
+        bool affectsFracture = false;
         float destroyedPartCost = 0f;
         var damageEffects = healthEffects.DamageEffects;
-        if (damageEffects != null
-            && damageEffects.TryGetValue(EDamageEffectType.DestroyedPart, out var destroyedSpec)
-            && destroyedSpec != null)
+        if (damageEffects != null)
         {
-            affectsDestroyedPart = true;
-            destroyedPartCost = destroyedSpec.Cost;
+            if (damageEffects.TryGetValue(EDamageEffectType.DestroyedPart, out var destroyedSpec)
+                && destroyedSpec != null)
+            {
+                affectsDestroyedPart = true;
+                destroyedPartCost = destroyedSpec.Cost;
+            }
+
+            affectsFracture = damageEffects.ContainsKey(EDamageEffectType.Fracture);
         }
 
         MedKitComponent? medKit = item.GetItemComponent<MedKitComponent>();
@@ -101,6 +109,7 @@ internal static class SurgicalStimItemHelper
             healthEffects,
             medKit,
             affectsDestroyedPart,
+            affectsFracture,
             destroyedPartCost,
             hasStimulatorBuffs);
         return true;

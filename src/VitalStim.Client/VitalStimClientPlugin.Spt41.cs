@@ -19,7 +19,7 @@ public sealed class VitalStimClientPlugin : BaseUnityPlugin
 
         try
         {
-            PluginConfig = new VitalStimClientConfig(Config);
+            PluginConfig = new VitalStimClientConfig(Config, SelfTestHelper.DrawPlayerLimbBleedBlackButtons);
 
             EnablePatch(new PlayerHealthEffectAddedPatch());
             EnablePatch(new HealingLimbSelectorTryGetLimbsPatch());
@@ -62,6 +62,7 @@ public sealed class VitalStimClientPlugin : BaseUnityPlugin
         }
 
         _enabledPatches.Clear();
+        SelfTestHelper.ResetAllState();
         PluginConfig = null;
         PluginLog = null;
     }

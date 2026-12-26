@@ -73,6 +73,8 @@ Press `F12` in game and open `Vital Stim` (`BepInEx/config/com.terribleturtle.vi
 | `Allow Walking While Injecting` | `true` | Allows walking while injecting surgical stimulators such as `SURG`. Sprinting, jumping, prone, CMS/Surv12 kits, leg-fracture splints, and AI bots remain locked to vanilla behavior. |
 | `Verbose Diagnostic Logging` | `false` | Logs surgical stimulator movement-lock suppression and targeting decisions to `BepInEx/LogOutput.log` (Advanced). |
 
+Turning on Advanced settings in `F12` also reveals an optional in-raid self-test row (`Bleed-Black Player Limb`: `Stomach`, `RightLeg`, `LeftArm`) that has zero gameplay effect unless clicked.
+
 Hold-hotbar limb selection (destroyed Stomach, arms, and legs only), multi-use (`maxHpResource >= 2`) loop prevention, and the SPT `4.1` buff-enabled limb targeting fix remain active whenever `BepInEx/plugins/VitalStim/` is installed, independent of `Allow Walking While Injecting`. Every client patch runs at `Priority.Low`, leaves AI bots on the vanilla path, and defers cleanly to companion surgery mods such as [Vital Surgery](https://sp-mod.com/mod/3693/vital-surgery) (`v2.1.0+` for SPT `5.0.x` / `v1.1.0+` for SPT `4.1.x`) while keeping walking active when injecting `SURG` on a blacked Head or Thorax.
 
 ### Server mod (SIC `/configs` or `config.json`)

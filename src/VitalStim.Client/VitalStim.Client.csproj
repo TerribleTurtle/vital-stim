@@ -42,6 +42,7 @@
 
   <ItemGroup Condition="'$(SptTarget)' == 'Spt50'">
     <Compile Remove="VitalStimClientPlugin.Spt41.cs" />
+    <Compile Remove="SelfTestHelper.Spt41.cs" />
     <Compile Remove="Patches\ActiveHealthControllerDoMedEffectPatch.Spt41.cs" />
     <PackageReference Include="BepInEx.Unity.IL2CPP" Version="6.0.0-be.94">
       <PrivateAssets>all</PrivateAssets>
@@ -59,6 +60,7 @@
 
   <ItemGroup Condition="'$(SptTarget)' == 'Spt41'">
     <Compile Remove="VitalStimClientPlugin.Spt50.cs" />
+    <Compile Remove="SelfTestHelper.Spt50.cs" />
     <Reference Include="0Harmony">
       <HintPath>$(Spt4Dir)\BepInEx\core\0Harmony.dll</HintPath>
       <Private>false</Private>
@@ -93,6 +95,10 @@
     </Reference>
     <Reference Include="UnityEngine.CoreModule">
       <HintPath>$(Spt4Dir)\EscapeFromTarkov_Data\Managed\UnityEngine.CoreModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.IMGUIModule">
+      <HintPath>$(Spt4Dir)\EscapeFromTarkov_Data\Managed\UnityEngine.IMGUIModule.dll</HintPath>
       <Private>false</Private>
     </Reference>
   </ItemGroup>

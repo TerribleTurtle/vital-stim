@@ -1,3 +1,6 @@
+using System;
+using BepInEx.Configuration;
+
 namespace VitalStim.Client;
 
 /// <summary>
@@ -6,5 +9,7 @@ namespace VitalStim.Client;
 internal sealed class ConfigurationManagerAttributes
 {
     public bool? IsAdvanced;
+    public bool? HideDefaultButton;
     public int? Order;
+    public Action<ConfigEntryBase>? CustomDrawer;
 }

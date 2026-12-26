@@ -1,3 +1,4 @@
+using System;
 using BepInEx.Configuration;
 using VitalStim.Client.Core;
 
@@ -11,7 +12,9 @@ internal sealed class VitalStimClientConfig
     public ConfigEntry<bool> AllowWalkingWhileInjecting { get; }
     public ConfigEntry<bool> VerboseDiagnosticLogging { get; }
 
-    public VitalStimClientConfig(ConfigFile config)
+    public VitalStimClientConfig(
+        ConfigFile config,
+        Action<ConfigEntryBase> drawPlayerLimbBleedBlackButtons)
     {
         AllowWalkingWhileInjecting = config.Bind(
             GeneralSection,
@@ -32,7 +35,22 @@ internal sealed class VitalStimClientConfig
                 new ConfigurationManagerAttributes
                 {
                     IsAdvanced = true,
+                    Order = 20,
+                }));
+
+        config.Bind(
+            DiagnosticsSection,
+            "Bleed-Black Player Limb",
+            string.Empty,
+            new ConfigDescription(
+                "In-raid self-test only: bleed-black player Stomach, RightLeg, or LeftArm via vanilla DestroyBodyPart(..., LightBleeding).",
+                null,
+                new ConfigurationManagerAttributes
+                {
+                    IsAdvanced = true,
+                    HideDefaultButton = true,
                     Order = 10,
+                    CustomDrawer = drawPlayerLimbBleedBlackButtons,
                 }));
     }
 }

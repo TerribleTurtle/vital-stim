@@ -11,15 +11,15 @@ Adds a single-use `1x1` emergency surgical stimulant injector (`SURG`) for SPT `
 
 - Movement during the 2-second injection: With both folders installed (recommended), you can walk while injecting surgical stimulators (toggleable in `F12` -> `Vital Stim`, default on) while sprinting, jumping, and going prone stay blocked. Standard CMS/Surv12 kits, leg-fracture splints, and AI bots always stay stationary.
 - Steeper permanent max-HP loss: Retains `15%` to `30%` of the restored part's max HP at Surgery Lv0 (vanilla CMS retains `25%` to `45%`, and Surv12 retains `60%` to `72%`).
-- Brief micro-regen, delayed crash: Restores the limb at `1` HP, runs `+1.5 HP/s` for `10s` (`15 HP` total across injured parts) so stray chip damage won't black it out immediately, then triggers `40s` Hands Tremor plus `-15` Energy and `-15` Hydration (`-0.6/s` over `25s`) after a `15s` delay.
+- Painkiller-proof combat crash: Restores the limb at `1` HP with zero free health regen (forcing an IFAK or Propital follow-up), applies `-15` Energy and `-30` Hydration upfront on every injection (scaling linearly on back-to-back uses), immediately triggers a `35s` stamina crash (`-25` Max Stamina and `-1.5/s` Stamina Regen across legs and arms — not bypassed by painkillers), and runs `45s` `HandsTremor` (`0s` delay, yielding `30s` of active sway from `15s` to `45s` when not on painkillers).
 - Full-health consumption & targeting: Standalone `Vital Stim` restores a blacked **Stomach, leg, or arm** using standard CMS/Surv12 auto-target priority (**Stomach -> Right Leg -> Left Leg -> Right Arm -> Left Arm**; the game blocks field surgery on a blacked **Head** or **Thorax** unless you also use a client surgery mod such as [Vital Surgery](https://sp-mod.com/mod/3693/vital-surgery)). Injecting at full health (or when only Head or Thorax is blacked) still consumes a charge (always on SPT `5.0`, and while `enableStimulatorBuffs` is `true` on SPT `4.1`). Hold-hotbar limb selection (destroyed non-vital limbs only), multi-use (`maxHpResource >= 2`) loop prevention, and the SPT `4.1` buff-enabled targeting fix stay active whenever `BepInEx/plugins/VitalStim/` is installed, even if walking is toggled off.
 - Clean vanilla visuals: Clones the `SJ12` injector model and animations with a high-contrast `violet` background and `SURG` tag, avoiding quest turn-in stimulators and custom asset bundles.
 
 ## Economy & Raid Spawns
 
-- Therapist LL3: `64,000 RUB`, capped at `2` per trader restock.
-- Anti-arbitrage Handbook price: `28,000 RUB` Handbook base value so trader sellback stays well below buy cost, alongside a `64,000 RUB` Flea price (with an optional live `Propital + CMS` Flea price anchor).
-- Hideout Medstation Lv2 craft: `1x Propital + 2x Pile of Meds + 1x Disposable Syringe` -> `2x Vital Stim` in `70` minutes (uses non-durability reagents so `1/3` surgery kits cannot be recycled).
+- Therapist LL3: `88,000 RUB`, capped at `2` per trader restock.
+- Anti-arbitrage Handbook price: `48,000 RUB` Handbook base value (`24,480 RUB` Therapist sellback) alongside a `95,000 RUB` Flea price (with an optional live `Propital + CMS` Flea price anchor), blocking trader and Flea flipping.
+- Hideout Medstation Lv2 craft: `1x Propital + 2x Pile of Meds + 1x Disposable Syringe` -> `2x Vital Stim` in `70` minutes (saves roubles over buying while non-durability reagents prevent `1/3` surgery kit recycling).
 - Rare medical loot: Spawns at `0.35x` relative weight in medical containers and high-tier stimulator spots across raid maps (skipping the Ground Zero tutorial).
 
 ## Configuration & Safe Uninstall {.tabset}
@@ -29,7 +29,7 @@ Adds a single-use `1x1` emergency surgical stimulant injector (`SURG`) for SPT `
 Edit server settings live in SPT's built-in Server Information Center Config Editor (`/configs` -> Vital Stim) on both SPT `5.0.x` and SPT `4.1.x`, or edit `SPT_Runtime/user/mods/VitalStim/config.json` directly:
 
 - Toggle trader stock, Medstation crafting, loot spawns, or stimulator buffs independently.
-- Tune uses (`maxHpResource`), `useTimeSeconds`, `healthPenaltyMin` / `healthPenaltyMax`, `backgroundColor`, regen/debuff timings, and rouble prices.
+- Tune uses (`maxHpResource`), `useTimeSeconds`, `healthPenaltyMin` / `healthPenaltyMax`, `backgroundColor`, upfront Energy/Hydration costs, stamina crash, tremor, optional regen/drain, and rouble prices.
 - If `config.json` has a wrong field type, per-field salvage resets only that setting and preserves the rest of your file. Setting `"enabled": false` disables shop, craft, and loot injection while keeping the item template registered so existing saves load without errors.
 - Press `F12` -> `Vital Stim` in game to toggle `Allow Walking While Injecting` (default `true`) on or off at any time. Hold-hotbar limb selection, multi-use loop prevention, and the SPT `4.1` buff-enabled targeting fix remain active regardless of the walking toggle, leave AI bots on the vanilla path, and defer cleanly to [Vital Surgery](https://sp-mod.com/mod/3693/vital-surgery) (`v2.1.0+` / `v1.1.0+`) while keeping walking active when injecting `SURG` on a blacked Head or Thorax.
 
@@ -51,7 +51,7 @@ Deleting a custom-item mod while items still sit in a profile can leave orphaned
 
 1. Set `"safeUninstallMode": true` in `config.json` (or save it to disk from SIC `/configs`).
 2. Boot the SPT server once. `Vital Stim` scrubs all references across PMC/Scav stashes, Cultist Circle slots, hotbars, favorites, insured items, system/trader mail, insurance returns, BTR deliveries, Hideout crafts, Flea listings, equipment presets, wishlists, and encyclopedia entries, then saves clean profiles and logs `0 references remaining across N profiles`.
-3. While `"safeUninstallRefundRoubles": true` (default), removed owned injectors are refunded via system mail at `28,000 RUB` each.
+3. While `"safeUninstallRefundRoubles": true` (default), removed owned injectors are refunded via system mail at `48,000 RUB` each.
 4. Stop the server and delete `SPT_Runtime/user/mods/VitalStim/` (and `BepInEx/plugins/VitalStim/` if installed).
 
 {.endtabset}

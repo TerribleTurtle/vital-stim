@@ -29,17 +29,24 @@ public sealed class VitalStimRegistrationTests
         Assert.Equal(15.0, config.HealthPenaltyMin);
         Assert.Equal(30.0, config.HealthPenaltyMax);
         Assert.Equal("violet", config.BackgroundColor);
+        Assert.Equal(-15.0, config.UpfrontEnergyCost);
+        Assert.Equal(-30.0, config.UpfrontHydrationCost);
         Assert.True(config.EnableStimulatorBuffs);
-        Assert.Equal(15.0, config.DebuffDelaySeconds);
-        Assert.Equal(40.0, config.TremorDurationSeconds);
-        Assert.Equal(-0.6, config.EnergyDrainPerSecond);
-        Assert.Equal(-0.6, config.HydrationDrainPerSecond);
-        Assert.Equal(25.0, config.DrainDurationSeconds);
-        Assert.Equal(28000.0, config.HandbookPriceRoubles);
-        Assert.Equal(64000.0, config.FleaPriceRoubles);
+        Assert.Equal(0.0, config.RegenHealthRatePerSecond);
+        Assert.Equal(0.0, config.RegenDurationSeconds);
+        Assert.Equal(0.0, config.DebuffDelaySeconds);
+        Assert.Equal(-25.0, config.StaminaCapPenalty);
+        Assert.Equal(-1.5, config.StaminaRatePenalty);
+        Assert.Equal(35.0, config.StaminaCrashDurationSeconds);
+        Assert.Equal(45.0, config.TremorDurationSeconds);
+        Assert.Equal(0.0, config.EnergyDrainPerSecond);
+        Assert.Equal(0.0, config.HydrationDrainPerSecond);
+        Assert.Equal(0.0, config.DrainDurationSeconds);
+        Assert.Equal(48000.0, config.HandbookPriceRoubles);
+        Assert.Equal(95000.0, config.FleaPriceRoubles);
         Assert.False(config.UseLiveFleaPriceAnchor);
-        Assert.Equal(0.70, config.FleaPriceAnchorMultiplier);
-        Assert.Equal(64000.0, config.TherapistPriceRoubles);
+        Assert.Equal(1.05, config.FleaPriceAnchorMultiplier);
+        Assert.Equal(88000.0, config.TherapistPriceRoubles);
         Assert.Equal(3, config.TherapistLoyaltyLevel);
         Assert.Equal(2, config.TherapistBuyLimit);
         Assert.True(config.EnableMedstationCraft);
@@ -95,9 +102,14 @@ public sealed class VitalStimRegistrationTests
             UseTimeSeconds = double.NaN,
             HealthPenaltyMin = double.NaN,
             HealthPenaltyMax = double.PositiveInfinity,
+            UpfrontEnergyCost = double.NaN,
+            UpfrontHydrationCost = double.NegativeInfinity,
             RegenHealthRatePerSecond = double.NaN,
             RegenDurationSeconds = double.NegativeInfinity,
             DebuffDelaySeconds = double.NaN,
+            StaminaCapPenalty = double.NaN,
+            StaminaRatePenalty = double.PositiveInfinity,
+            StaminaCrashDurationSeconds = double.NaN,
             TremorDurationSeconds = double.NaN,
             EnergyDrainPerSecond = double.NaN,
             HydrationDrainPerSecond = double.NaN,
@@ -113,7 +125,7 @@ public sealed class VitalStimRegistrationTests
         (VitalStimConfig sanitized, IReadOnlyList<string> warnings) = VitalStimConfigLoader.Sanitize(nonFinite);
 
         Assert.Equal(new VitalStimConfig(), sanitized);
-        Assert.Equal(16, warnings.Count);
+        Assert.Equal(21, warnings.Count);
     }
 
     [Fact]
@@ -187,6 +199,14 @@ public sealed class VitalStimRegistrationTests
         Assert.Equal("violet", details.OverrideProperties.BackgroundColor);
         Assert.Equal(expectedBuffKey, details.OverrideProperties.StimulatorBuffs);
 
+        Assert.NotNull(details.OverrideProperties.EffectsHealth);
+        Assert.True(details.OverrideProperties.EffectsHealth.TryGetValue(HealthFactor.Energy, out EffectsHealthProperties? energyEffect));
+        Assert.NotNull(energyEffect);
+        Assert.Equal(-15.0, energyEffect.Value);
+        Assert.True(details.OverrideProperties.EffectsHealth.TryGetValue(HealthFactor.Hydration, out EffectsHealthProperties? hydrationEffect));
+        Assert.NotNull(hydrationEffect);
+        Assert.Equal(-30.0, hydrationEffect.Value);
+
         Assert.NotNull(details.OverrideProperties.EffectsDamage);
         Assert.True(details.OverrideProperties.EffectsDamage.TryGetValue(DamageEffectType.DestroyedPart, out EffectsDamageProperties? destroyedPart));
         Assert.NotNull(destroyedPart);
@@ -198,30 +218,71 @@ public sealed class VitalStimRegistrationTests
     }
 
     [Fact]
-    public void BuildStimulatorBuffs_ProducesMicroRegenAndDelayedDebuffs()
+    public void BuildHealthEffects_OmitsZeroEntriesForCleanTooltip()
+    {
+        Dictionary<HealthFactor, EffectsHealthProperties> empty = VitalStimRegistrar.BuildHealthEffects(new VitalStimConfig
+        {
+            UpfrontEnergyCost = 0,
+            UpfrontHydrationCost = 0,
+        });
+        Assert.Empty(empty);
+
+        Dictionary<HealthFactor, EffectsHealthProperties> hydOnly = VitalStimRegistrar.BuildHealthEffects(new VitalStimConfig
+        {
+            UpfrontEnergyCost = 0,
+            UpfrontHydrationCost = -20,
+        });
+        KeyValuePair<HealthFactor, EffectsHealthProperties> entry = Assert.Single(hydOnly);
+        Assert.Equal(HealthFactor.Hydration, entry.Key);
+        Assert.Equal(-20.0, entry.Value.Value);
+    }
+
+    [Fact]
+    public void BuildStimulatorBuffs_ProducesPainkillerProofStaminaCrashAndZeroDelayTremor()
     {
         List<StimulatorBuffModel> buffs = VitalStimRegistrar.BuildStimulatorBuffs(new VitalStimConfig());
 
-        Assert.Equal(4, buffs.Count);
+        Assert.Equal(3, buffs.Count);
 
-        StimulatorBuffModel regen = Assert.Single(buffs, b => b.BuffType == "HealthRate");
+        StimulatorBuffModel maxStamina = Assert.Single(buffs, b => b.BuffType == "MaxStamina");
+        Assert.Equal(-25.0, maxStamina.Value);
+        Assert.Equal(0.0, maxStamina.Delay);
+        Assert.Equal(35.0, maxStamina.Duration);
+        Assert.True(maxStamina.AbsoluteValue);
+
+        StimulatorBuffModel staminaRate = Assert.Single(buffs, b => b.BuffType == "StaminaRate");
+        Assert.Equal(-1.5, staminaRate.Value);
+        Assert.Equal(0.0, staminaRate.Delay);
+        Assert.Equal(35.0, staminaRate.Duration);
+        Assert.True(staminaRate.AbsoluteValue);
+
+        StimulatorBuffModel tremor = Assert.Single(buffs, b => b.BuffType == "HandsTremor");
+        Assert.Equal(0.0, tremor.Delay);
+        Assert.Equal(45.0, tremor.Duration);
+
+        // Optional regen and over-time drain still emit cleanly when user enables them.
+        List<StimulatorBuffModel> customized = VitalStimRegistrar.BuildStimulatorBuffs(new VitalStimConfig
+        {
+            RegenHealthRatePerSecond = 1.5,
+            RegenDurationSeconds = 10.0,
+            DebuffDelaySeconds = 5.0,
+            EnergyDrainPerSecond = -0.6,
+            HydrationDrainPerSecond = -1.0,
+            DrainDurationSeconds = 20.0,
+        });
+        Assert.Equal(6, customized.Count);
+        StimulatorBuffModel regen = Assert.Single(customized, b => b.BuffType == "HealthRate");
         Assert.Equal(1.5, regen.Value);
         Assert.Equal(10.0, regen.Duration);
         Assert.Equal(1.0, regen.Delay);
-
-        StimulatorBuffModel tremor = Assert.Single(buffs, b => b.BuffType == "HandsTremor");
-        Assert.Equal(15.0, tremor.Delay);
-        Assert.Equal(40.0, tremor.Duration);
-
-        StimulatorBuffModel energy = Assert.Single(buffs, b => b.BuffType == "EnergyRate");
+        StimulatorBuffModel energy = Assert.Single(customized, b => b.BuffType == "EnergyRate");
         Assert.Equal(-0.6, energy.Value);
-        Assert.Equal(15.0, energy.Delay);
-        Assert.Equal(25.0, energy.Duration);
-
-        StimulatorBuffModel hydration = Assert.Single(buffs, b => b.BuffType == "HydrationRate");
-        Assert.Equal(-0.6, hydration.Value);
-        Assert.Equal(15.0, hydration.Delay);
-        Assert.Equal(25.0, hydration.Duration);
+        Assert.Equal(5.0, energy.Delay);
+        Assert.Equal(20.0, energy.Duration);
+        StimulatorBuffModel hydration = Assert.Single(customized, b => b.BuffType == "HydrationRate");
+        Assert.Equal(-1.0, hydration.Value);
+        Assert.Equal(5.0, hydration.Delay);
+        Assert.Equal(20.0, hydration.Duration);
     }
 
     [Fact]
@@ -389,12 +450,21 @@ public sealed class VitalStimRegistrationTests
                 maxSellbackRoubles < defaults.TherapistPriceRoubles,
                 $"Expected Therapist sellback ({maxSellbackRoubles}) < buy price ({defaults.TherapistPriceRoubles}) in {sptDataDir}.");
 
-            // Flea market anchor templates must have positive prices.
+            // Flea market anchor templates and craft reagents must have positive prices, and crafted
+            // trader sellback must stay strictly below craft reagent cost (anti-arbitrage guarantee).
             using JsonDocument pricesDoc = JsonDocument.Parse(File.ReadAllText(pricesPath));
             Assert.True(pricesDoc.RootElement.TryGetProperty(VitalStimConstants.PropitalTemplateId, out JsonElement propitalPrice));
             Assert.True(propitalPrice.GetDouble() > 0);
             Assert.True(pricesDoc.RootElement.TryGetProperty(VitalStimConstants.CmsTemplateId, out JsonElement cmsPrice));
             Assert.True(cmsPrice.GetDouble() > 0);
+            Assert.True(pricesDoc.RootElement.TryGetProperty(VitalStimConstants.PileOfMedsTemplateId, out JsonElement medsPrice));
+            Assert.True(pricesDoc.RootElement.TryGetProperty(VitalStimConstants.DisposableSyringeTemplateId, out JsonElement syringePrice));
+            double craftReagentFleaCost = propitalPrice.GetDouble() + (2.0 * medsPrice.GetDouble()) + syringePrice.GetDouble();
+            double craftBatchSellback = defaults.CraftOutputCount * maxSellbackRoubles;
+            Assert.True(
+                craftBatchSellback < craftReagentFleaCost,
+                $"Expected crafted batch sellback ({craftBatchSellback}) < reagent Flea cost ({craftReagentFleaCost}) in {sptDataDir}.");
+            Assert.True(defaults.FleaPriceRoubles >= defaults.TherapistPriceRoubles);
 
             // globals.json must keep the Stimulator.Buffs schema and never collide with Buffs_VitalStim.
             using JsonDocument globalsDoc = JsonDocument.Parse(File.ReadAllText(globalsPath));

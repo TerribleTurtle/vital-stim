@@ -19,9 +19,9 @@ Adds a single-use `1x1` emergency surgical stimulant injector (`SURG`) for SPT `
   - With the bundled client plugin (`BepInEx/plugins/VitalStim/`, recommended): You can walk while injecting surgical stimulators like `SURG` (toggleable in-game via `F12` -> `Vital Stim` -> `Allow Walking While Injecting`, default `true`). Sprinting, jumping, going prone, and crawling remain blocked, standard CMS/Surv12 kits and leg-fracture splints stay stationary, and AI bots always stay on the vanilla path.
   - Server-only (without `BepInEx/plugins/VitalStim/`): The game locks movement during the `2`-second injection, just like a surgery kit.
 - Steeper max-HP cut: Retains `15%` to `30%` of the limb's max HP at Surgery Lv0 (vanilla CMS retains `25%` to `45%`; Surv12 retains `60%` to `72%`).
-- Short regen, delayed crash: Restores the part at `1` HP, runs `+1.5 HP/s` for `10s` (`15 HP` total across injured parts) so stray chip damage won't black it out right away, then applies `40s` Hands Tremor plus `-15` Energy and `-15` Hydration (`-0.6/s` for `25s`) after a `15s` delay.
+- Painkiller-proof combat crash: Restores the part at `1` HP with zero free health regen (you still need a follow-up medkit), deducts `-15` Energy and `-30` Hydration upfront on every injection (scaling linearly if you double-pop), immediately triggers a `35s` stamina crash (`-25` Max Stamina and `-1.5/s` Stamina Regen across legs and arms — not bypassed by painkillers), and runs `45s` `HandsTremor` (`0s` delay, yielding `30s` of active sway from `15s` to `45s` when not on painkillers).
 - Targeting and full-health use: Standalone `Vital Stim` restores a blacked **Stomach, leg, or arm** using standard CMS/Surv12 auto-target priority (**Stomach -> Right Leg -> Left Leg -> Right Arm -> Left Arm**; the game blocks surgery on a blacked **Head** or **Thorax** unless you also use a client surgery mod such as [Vital Surgery](https://sp-mod.com/mod/3693/vital-surgery)). Using `SURG` at full health (or when only Head or Thorax is blacked) still consumes a charge (always on SPT `5.0`, and while `enableStimulatorBuffs` is `true` on SPT `4.1`). With the client plugin installed, hold-hotbar limb selection (destroyed non-vital limbs only), multi-use (`maxHpResource >= 2`) loop prevention, and the SPT `4.1` buff-enabled targeting fix stay active even if walking is toggled off.
-- Economy and loot: Sold by Therapist LL3 for `64,000 RUB` (`2` per restock) with a `28,000 RUB` Handbook value so trader sellback never turns a profit. Craft `2x` at Medstation Lv2 (`1x Propital + 2x Pile of Meds + 1x Disposable Syringe`, `70m`; non-durability reagents block `1/3` CMS kit recycling), or find rare spawns in medical containers and high-tier stimulator spots (skipping the Ground Zero tutorial).
+- Economy and loot: Sold by Therapist LL3 for `88,000 RUB` (`2` per restock) with a `48,000 RUB` Handbook value (`24,480 RUB` sellback) and `95,000 RUB` Flea price so trader sellback and Flea flipping never turn a profit. Craft `2x` at Medstation Lv2 (`1x Propital + 2x Pile of Meds + 1x Disposable Syringe`, `70m`; saves roubles over buying while non-durability reagents block `1/3` CMS kit recycling), or find rare spawns in medical containers and high-tier stimulator spots (skipping the Ground Zero tutorial).
 - Vanilla visuals: Clones the `SJ12` injector model and animations with a violet background and `SURG` tag, avoiding custom `.bundle` files and quest-turn-in stimulators.
 
 ## Install
@@ -44,7 +44,7 @@ Adds a single-use `1x1` emergency surgical stimulant injector (`SURG`) for SPT `
    ```
 3. Start the server and confirm the startup line in the console:
    ```text
-   [VitalStim] Ready v2.0.0 (tpl=694e766974616c7374696d01, maxHp=1, retention=15-30%, buffs=4, flea=64000 RUB, therapist=LL3 @ 64000 RUB, craft=Medstation Lv2 x2, loot=18 maps x0.35).
+   [VitalStim] Ready v2.0.0 (tpl=694e766974616c7374696d01, maxHp=1, retention=15-30%, buffs=3, flea=95000 RUB, therapist=LL3 @ 88000 RUB, craft=Medstation Lv2 x2, loot=18 maps x0.35).
    ```
 
 > [!NOTE]
@@ -88,14 +88,16 @@ Edit settings live in SPT's built-in Server Information Center Config Editor (`/
 | `useTimeSeconds` | `2.0` | Injection time in seconds (`0.5` to `60`). |
 | `healthPenaltyMin` / `healthPenaltyMax` | `15` / `30` | Retained max-HP percentage range on a restored limb (higher retains more max HP). |
 | `backgroundColor` | `"violet"` | Stash cell background color (`"violet"`, `"orange"`, `"red"`, `"blue"`, `"green"`, `"yellow"`, `"grey"`, `"black"`, `"default"`). |
-| `enableStimulatorBuffs` | `true` | Enables the post-surgery micro-regen and delayed tremor/energy/hydration drain. |
-| `regenHealthRatePerSecond` / `regenDurationSeconds` | `1.5` / `10` | Immediate `+HP/s` rate and duration (`1s` delay). |
-| `debuffDelaySeconds` | `15` | Delay in seconds before tremor and energy/hydration drain start. |
-| `tremorDurationSeconds` | `40` | Hands Tremor duration in seconds. |
-| `energyDrainPerSecond` / `hydrationDrainPerSecond` / `drainDurationSeconds` | `-0.6` / `-0.6` / `25` | Per-second Energy and Hydration rates and drain window (`-15` total each by default). |
-| `handbookPriceRoubles` / `fleaPriceRoubles` | `28000` / `64000` | Base Handbook price (used for trader sellback and uninstall refunds) and fixed Flea price. |
-| `useLiveFleaPriceAnchor` / `fleaPriceAnchorMultiplier` | `false` / `0.7` | Derives Flea price from live `(Propital + CMS) * multiplier`, floored at `handbookPriceRoubles`. |
-| `addTherapistOffer` / `therapistPriceRoubles` / `therapistLoyaltyLevel` / `therapistBuyLimit` | `true` / `64000` / `3` / `2` | Therapist rouble offer settings (`0` buy limit disables the per-restock cap). |
+| `upfrontEnergyCost` / `upfrontHydrationCost` | `-15` / `-30` | Immediate Energy and Hydration deltas applied during injection (scale linearly on every use; `0` omits the entry). |
+| `enableStimulatorBuffs` | `true` | Enables the stamina crash, tremor, and optional health regen or over-time drain buffs. |
+| `regenHealthRatePerSecond` / `regenDurationSeconds` | `0` / `0` | Optional post-surgery `+HP/s` rate and duration (`0` = disabled so the restored limb stays at `1` HP). |
+| `debuffDelaySeconds` | `0` | Delay in seconds before crash buffs start (`0` = immediate stamina crash and true `15s` tremor start via Tarkov's built-in `15s` tremor warmup). |
+| `staminaCapPenalty` / `staminaRatePenalty` / `staminaCrashDurationSeconds` | `-25` / `-1.5` / `35` | Painkiller-proof `MaxStamina` and `StaminaRate` crash across legs and arms (`0` disables). |
+| `tremorDurationSeconds` | `45` | Hands Tremor buff duration in seconds (`30s` active sway after Tarkov's `15s` warmup when `debuffDelaySeconds` is `0`). |
+| `energyDrainPerSecond` / `hydrationDrainPerSecond` / `drainDurationSeconds` | `0` / `0` / `0` | Optional over-time Energy and Hydration drain rates and duration (`0` = disabled; upfront costs handle metabolic drain by default). |
+| `handbookPriceRoubles` / `fleaPriceRoubles` | `48000` / `95000` | Base Handbook price (used for trader sellback and uninstall refunds) and fixed Flea price. |
+| `useLiveFleaPriceAnchor` / `fleaPriceAnchorMultiplier` | `false` / `1.05` | Derives Flea price from live `(Propital + CMS) * multiplier`, floored at `handbookPriceRoubles`. |
+| `addTherapistOffer` / `therapistPriceRoubles` / `therapistLoyaltyLevel` / `therapistBuyLimit` | `true` / `88000` / `3` / `2` | Therapist rouble offer settings (`0` buy limit disables the per-restock cap). |
 | `enableMedstationCraft` / `medstationLevel` / `craftTimeSeconds` / `craftOutputCount` | `true` / `2` / `4200` / `2` | Hideout Medstation craft settings. |
 | `enableLootSpawns` / `lootSpawnWeightMultiplier` | `true` / `0.35` | Scales static and loose medical/stimulator spawn weights (`0` disables loot injection). |
 | `safeUninstallMode` / `safeUninstallRefundRoubles` | `false` / `true` | Scrubs all `SURG` references from saved profiles on server boot and optionally mails Handbook rouble refunds. |
@@ -111,7 +113,7 @@ Because `SURG` is a custom item template, deleting a server mod while injectors 
    ```
 3. Stop the server and delete `SPT_Runtime/user/mods/VitalStim/` (and `BepInEx/plugins/VitalStim/` if installed).
 
-While `safeUninstallRefundRoubles` is `true`, owned injectors removed from your PMC/Scav inventory, unclaimed reward mail, insurance, BTR deliveries, and active Flea listings are refunded via system mail at `handbookPriceRoubles` (`28,000 RUB` each, split into `500,000 RUB` stacks).
+While `safeUninstallRefundRoubles` is `true`, owned injectors removed from your PMC/Scav inventory, unclaimed reward mail, insurance, BTR deliveries, and active Flea listings are refunded via system mail at `handbookPriceRoubles` (`48,000 RUB` each, split into `500,000 RUB` stacks).
 
 ## Building from source
 

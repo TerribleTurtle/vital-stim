@@ -67,7 +67,7 @@ public static class VitalStimRegistrar
                     Description =
                         "An experimental emergency surgical stimulant for rapid trauma stabilization under fire. "
                         + "Fast-acting tissue-bonding compounds restore a destroyed limb at the cost of heavy "
-                        + "scarring, delayed tremor, and metabolic drain.",
+                        + "scarring, stamina collapse, dehydration, and tremor.",
                 },
             },
             OverrideProperties = overrideProperties,
@@ -82,7 +82,33 @@ public static class VitalStimRegistrar
         target.BodyPartPriority = [.. DefaultBodyPartPriority];
         target.BackgroundColor = config.BackgroundColor;
         target.StimulatorBuffs = config.EnableStimulatorBuffs ? VitalStimConstants.BuffKey : string.Empty;
+        target.EffectsHealth = BuildHealthEffects(config);
         target.EffectsDamage = BuildDestroyedPartEffects(config);
+    }
+
+    public static Dictionary<HealthFactor, EffectsHealthProperties> BuildHealthEffects(VitalStimConfig config)
+    {
+        ArgumentNullException.ThrowIfNull(config);
+
+        Dictionary<HealthFactor, EffectsHealthProperties> effects = [];
+
+        if (config.UpfrontEnergyCost != 0)
+        {
+            effects[HealthFactor.Energy] = new EffectsHealthProperties
+            {
+                Value = config.UpfrontEnergyCost,
+            };
+        }
+
+        if (config.UpfrontHydrationCost != 0)
+        {
+            effects[HealthFactor.Hydration] = new EffectsHealthProperties
+            {
+                Value = config.UpfrontHydrationCost,
+            };
+        }
+
+        return effects;
     }
 
     public static Dictionary<DamageEffectType, EffectsDamageProperties> BuildDestroyedPartEffects(VitalStimConfig config)
@@ -153,6 +179,34 @@ public static class VitalStimRegistrar
                 Delay = 1,
                 Duration = config.RegenDurationSeconds,
                 Value = config.RegenHealthRatePerSecond,
+                AbsoluteValue = true,
+                SkillName = string.Empty,
+            });
+        }
+
+        if (config.StaminaCapPenalty != 0 && config.StaminaCrashDurationSeconds > 0)
+        {
+            buffs.Add(new StimulatorBuffModel
+            {
+                BuffType = "MaxStamina",
+                Chance = 1,
+                Delay = config.DebuffDelaySeconds,
+                Duration = config.StaminaCrashDurationSeconds,
+                Value = config.StaminaCapPenalty,
+                AbsoluteValue = true,
+                SkillName = string.Empty,
+            });
+        }
+
+        if (config.StaminaRatePenalty != 0 && config.StaminaCrashDurationSeconds > 0)
+        {
+            buffs.Add(new StimulatorBuffModel
+            {
+                BuffType = "StaminaRate",
+                Chance = 1,
+                Delay = config.DebuffDelaySeconds,
+                Duration = config.StaminaCrashDurationSeconds,
+                Value = config.StaminaRatePenalty,
                 AbsoluteValue = true,
                 SkillName = string.Empty,
             });

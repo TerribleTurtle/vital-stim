@@ -29,25 +29,47 @@ public sealed record VitalStimConfig
 
     public string BackgroundColor { get; set; } = "violet";
 
+    /// <summary>
+    /// Immediate Energy delta applied during injection via <c>effects_health</c> (scales linearly on every use).
+    /// </summary>
+    public double UpfrontEnergyCost { get; set; } = -15.0;
+
+    /// <summary>
+    /// Immediate Hydration delta applied during injection via <c>effects_health</c> (scales linearly on every use).
+    /// </summary>
+    public double UpfrontHydrationCost { get; set; } = -30.0;
+
     public bool EnableStimulatorBuffs { get; set; } = true;
 
-    public double RegenHealthRatePerSecond { get; set; } = 1.5;
+    public double RegenHealthRatePerSecond { get; set; }
 
-    public double RegenDurationSeconds { get; set; } = 10.0;
+    public double RegenDurationSeconds { get; set; }
 
-    public double DebuffDelaySeconds { get; set; } = 15.0;
+    public double DebuffDelaySeconds { get; set; }
 
-    public double TremorDurationSeconds { get; set; } = 40.0;
+    /// <summary>
+    /// Painkiller-proof <c>MaxStamina</c> debuff applied to both leg and arm stamina capacity.
+    /// </summary>
+    public double StaminaCapPenalty { get; set; } = -25.0;
 
-    public double EnergyDrainPerSecond { get; set; } = -0.6;
+    /// <summary>
+    /// Painkiller-proof <c>StaminaRate</c> debuff slowing leg and arm stamina recovery.
+    /// </summary>
+    public double StaminaRatePenalty { get; set; } = -1.5;
 
-    public double HydrationDrainPerSecond { get; set; } = -0.6;
+    public double StaminaCrashDurationSeconds { get; set; } = 35.0;
 
-    public double DrainDurationSeconds { get; set; } = 25.0;
+    public double TremorDurationSeconds { get; set; } = 45.0;
 
-    public double HandbookPriceRoubles { get; set; } = 28000.0;
+    public double EnergyDrainPerSecond { get; set; }
 
-    public double FleaPriceRoubles { get; set; } = 64000.0;
+    public double HydrationDrainPerSecond { get; set; }
+
+    public double DrainDurationSeconds { get; set; }
+
+    public double HandbookPriceRoubles { get; set; } = 48000.0;
+
+    public double FleaPriceRoubles { get; set; } = 95000.0;
 
     /// <summary>
     /// When true, derives the flea market price dynamically from live Propital + CMS prices
@@ -55,11 +77,11 @@ public sealed record VitalStimConfig
     /// </summary>
     public bool UseLiveFleaPriceAnchor { get; set; }
 
-    public double FleaPriceAnchorMultiplier { get; set; } = 0.70;
+    public double FleaPriceAnchorMultiplier { get; set; } = 1.05;
 
     public bool AddTherapistOffer { get; set; } = true;
 
-    public double TherapistPriceRoubles { get; set; } = 64000.0;
+    public double TherapistPriceRoubles { get; set; } = 88000.0;
 
     public int TherapistLoyaltyLevel { get; set; } = 3;
 
@@ -91,10 +113,15 @@ public sealed record VitalStimConfig
         HealthPenaltyMin = source.HealthPenaltyMin;
         HealthPenaltyMax = source.HealthPenaltyMax;
         BackgroundColor = source.BackgroundColor;
+        UpfrontEnergyCost = source.UpfrontEnergyCost;
+        UpfrontHydrationCost = source.UpfrontHydrationCost;
         EnableStimulatorBuffs = source.EnableStimulatorBuffs;
         RegenHealthRatePerSecond = source.RegenHealthRatePerSecond;
         RegenDurationSeconds = source.RegenDurationSeconds;
         DebuffDelaySeconds = source.DebuffDelaySeconds;
+        StaminaCapPenalty = source.StaminaCapPenalty;
+        StaminaRatePenalty = source.StaminaRatePenalty;
+        StaminaCrashDurationSeconds = source.StaminaCrashDurationSeconds;
         TremorDurationSeconds = source.TremorDurationSeconds;
         EnergyDrainPerSecond = source.EnergyDrainPerSecond;
         HydrationDrainPerSecond = source.HydrationDrainPerSecond;
@@ -289,10 +316,15 @@ public static class VitalStimConfigLoader
                 HealthPenaltyMin = ReadDouble(fields, "healthPenaltyMin", defaults.HealthPenaltyMin, warnings),
                 HealthPenaltyMax = ReadDouble(fields, "healthPenaltyMax", defaults.HealthPenaltyMax, warnings),
                 BackgroundColor = ReadString(fields, "backgroundColor", defaults.BackgroundColor, warnings),
+                UpfrontEnergyCost = ReadDouble(fields, "upfrontEnergyCost", defaults.UpfrontEnergyCost, warnings),
+                UpfrontHydrationCost = ReadDouble(fields, "upfrontHydrationCost", defaults.UpfrontHydrationCost, warnings),
                 EnableStimulatorBuffs = ReadBool(fields, "enableStimulatorBuffs", defaults.EnableStimulatorBuffs, warnings),
                 RegenHealthRatePerSecond = ReadDouble(fields, "regenHealthRatePerSecond", defaults.RegenHealthRatePerSecond, warnings),
                 RegenDurationSeconds = ReadDouble(fields, "regenDurationSeconds", defaults.RegenDurationSeconds, warnings),
                 DebuffDelaySeconds = ReadDouble(fields, "debuffDelaySeconds", defaults.DebuffDelaySeconds, warnings),
+                StaminaCapPenalty = ReadDouble(fields, "staminaCapPenalty", defaults.StaminaCapPenalty, warnings),
+                StaminaRatePenalty = ReadDouble(fields, "staminaRatePenalty", defaults.StaminaRatePenalty, warnings),
+                StaminaCrashDurationSeconds = ReadDouble(fields, "staminaCrashDurationSeconds", defaults.StaminaCrashDurationSeconds, warnings),
                 TremorDurationSeconds = ReadDouble(fields, "tremorDurationSeconds", defaults.TremorDurationSeconds, warnings),
                 EnergyDrainPerSecond = ReadDouble(fields, "energyDrainPerSecond", defaults.EnergyDrainPerSecond, warnings),
                 HydrationDrainPerSecond = ReadDouble(fields, "hydrationDrainPerSecond", defaults.HydrationDrainPerSecond, warnings),
@@ -351,9 +383,14 @@ public static class VitalStimConfigLoader
             bgColor = defaults.BackgroundColor;
         }
 
+        double upfrontEnergy = ClampFinite(raw.UpfrontEnergyCost, -100.0, 100.0, defaults.UpfrontEnergyCost, "upfrontEnergyCost", warnings);
+        double upfrontHydration = ClampFinite(raw.UpfrontHydrationCost, -100.0, 100.0, defaults.UpfrontHydrationCost, "upfrontHydrationCost", warnings);
         double regenRate = ClampFinite(raw.RegenHealthRatePerSecond, 0.0, 50.0, defaults.RegenHealthRatePerSecond, "regenHealthRatePerSecond", warnings);
         double regenDuration = ClampFinite(raw.RegenDurationSeconds, 0.0, 600.0, defaults.RegenDurationSeconds, "regenDurationSeconds", warnings);
         double debuffDelay = ClampFinite(raw.DebuffDelaySeconds, 0.0, 600.0, defaults.DebuffDelaySeconds, "debuffDelaySeconds", warnings);
+        double staminaCapPenalty = ClampFinite(raw.StaminaCapPenalty, -100.0, 100.0, defaults.StaminaCapPenalty, "staminaCapPenalty", warnings);
+        double staminaRatePenalty = ClampFinite(raw.StaminaRatePenalty, -10.0, 10.0, defaults.StaminaRatePenalty, "staminaRatePenalty", warnings);
+        double staminaCrashDuration = ClampFinite(raw.StaminaCrashDurationSeconds, 0.0, 600.0, defaults.StaminaCrashDurationSeconds, "staminaCrashDurationSeconds", warnings);
         double tremorDuration = ClampFinite(raw.TremorDurationSeconds, 0.0, 600.0, defaults.TremorDurationSeconds, "tremorDurationSeconds", warnings);
         double energyDrain = ClampFinite(raw.EnergyDrainPerSecond, -10.0, 10.0, defaults.EnergyDrainPerSecond, "energyDrainPerSecond", warnings);
         double hydrationDrain = ClampFinite(raw.HydrationDrainPerSecond, -10.0, 10.0, defaults.HydrationDrainPerSecond, "hydrationDrainPerSecond", warnings);
@@ -376,9 +413,14 @@ public static class VitalStimConfigLoader
             HealthPenaltyMin = penMin,
             HealthPenaltyMax = penMax,
             BackgroundColor = bgColor,
+            UpfrontEnergyCost = upfrontEnergy,
+            UpfrontHydrationCost = upfrontHydration,
             RegenHealthRatePerSecond = regenRate,
             RegenDurationSeconds = regenDuration,
             DebuffDelaySeconds = debuffDelay,
+            StaminaCapPenalty = staminaCapPenalty,
+            StaminaRatePenalty = staminaRatePenalty,
+            StaminaCrashDurationSeconds = staminaCrashDuration,
             TremorDurationSeconds = tremorDuration,
             EnergyDrainPerSecond = energyDrain,
             HydrationDrainPerSecond = hydrationDrain,

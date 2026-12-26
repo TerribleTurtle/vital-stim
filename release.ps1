@@ -230,8 +230,10 @@ function Assert-ValidConfigJsonText {
         }
         $requiredKeys = @(
             "enabled", "maxHpResource", "useTimeSeconds", "healthPenaltyMin", "healthPenaltyMax",
-            "backgroundColor", "enableStimulatorBuffs", "regenHealthRatePerSecond", "regenDurationSeconds",
-            "debuffDelaySeconds", "tremorDurationSeconds", "energyDrainPerSecond", "hydrationDrainPerSecond",
+            "backgroundColor", "upfrontEnergyCost", "upfrontHydrationCost", "enableStimulatorBuffs",
+            "regenHealthRatePerSecond", "regenDurationSeconds", "debuffDelaySeconds",
+            "staminaCapPenalty", "staminaRatePenalty", "staminaCrashDurationSeconds",
+            "tremorDurationSeconds", "energyDrainPerSecond", "hydrationDrainPerSecond",
             "drainDurationSeconds", "handbookPriceRoubles", "fleaPriceRoubles", "useLiveFleaPriceAnchor",
             "fleaPriceAnchorMultiplier", "addTherapistOffer", "therapistPriceRoubles", "therapistLoyaltyLevel",
             "therapistBuyLimit", "enableMedstationCraft", "medstationLevel", "craftTimeSeconds",

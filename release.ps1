@@ -860,8 +860,22 @@ try {
         if ($LASTEXITCODE -ne 0) {
             throw "gh release edit failed with exit code $LASTEXITCODE."
         }
+        $prevEap = $ErrorActionPreference
+        $ErrorActionPreference = "Continue"
+        try {
+            $vtDispatchOut = (& gh @("workflow", "run", "virustotal-scan.yml", "--repo", $repoSlug, "-f", "tag=$releaseTag") 2>&1 | Out-String)
+            $vtDispatchExit = $LASTEXITCODE
+        } finally {
+            $ErrorActionPreference = $prevEap
+        }
+        if ($vtDispatchExit -eq 0) {
+            Write-Host "Dispatched virustotal-scan.yml for overwritten release '$releaseTag'."
+        } else {
+            Write-Warning "Could not auto-dispatch virustotal-scan.yml for '$releaseTag' (exit $vtDispatchExit): $($vtDispatchOut.Trim()). Run it manually once the workflow is on the default branch."
+        }
     } else {
-        & gh @("release", "create", $releaseTag, $resolvedZipPath, "--repo", $repoSlug, "--title", $releaseTag, "--target", $localHead, "--notes-file", $notesFile)
+        $latestFlag = if ($isSpt41) { "--latest=false" } else { "--latest" }
+        & gh @("release", "create", $releaseTag, $resolvedZipPath, "--repo", $repoSlug, "--title", $releaseTag, "--target", $localHead, $latestFlag, "--notes-file", $notesFile)
         if ($LASTEXITCODE -ne 0) {
             throw "gh release create failed with exit code $LASTEXITCODE."
         }

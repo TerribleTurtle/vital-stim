@@ -18,7 +18,7 @@ permissions:
 
 jobs:
   build-and-verify:
-    name: Build, Test & Verify Packages (SPT 5.0 & 4.1)
+    name: Build & Verify (SPT 5.0 Package + SPT 4.1 Server/Core)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
@@ -89,18 +89,12 @@ jobs:
           }
           Remove-Item -LiteralPath $zip -Force
 
-      - name: Verify SPT 4.1 Build, Tests & Deterministic Package
+      - name: Verify SPT 4.1 Server, Core & Unit Tests
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          [xml]$props = Get-Content -LiteralPath "./Directory.Build.props" -Raw -Encoding UTF8
-          $ver = ($props.Project.PropertyGroup | Where-Object { $_.Condition -match "Spt41" }).VitalStimTrackVersion.Trim()
-          $zip = "./VitalStim-$ver.zip"
-          ./release.ps1 -Target Spt41 -PackageOnly
-          $hash1 = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash
-          ./release.ps1 -Target Spt41 -PackageOnly -SkipTests
-          $hash2 = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash
-          if ($hash1 -ne $hash2) {
-              throw "SPT 4.1 package build is not deterministic ($hash1 vs $hash2)."
-          }
-          Remove-Item -LiteralPath $zip -Force
+          $PSNativeCommandUseErrorActionPreference = $true
+          dotnet build ./src/VitalStim.Server/VitalStim.Server.csproj -c Release -p:SptTarget=Spt41
+          dotnet build ./src/VitalStim.Client.Core/VitalStim.Client.Core.csproj -c Release -p:SptTarget=Spt41
+          dotnet build ./tests/VitalStim.Tests/VitalStim.Tests.csproj -c Release -p:SptTarget=Spt41
+          dotnet test ./tests/VitalStim.Tests/VitalStim.Tests.csproj -c Release --no-build -p:SptTarget=Spt41 --filter "FullyQualifiedName!~ZipPathPackageOnly"

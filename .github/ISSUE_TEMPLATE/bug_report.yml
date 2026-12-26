@@ -29,11 +29,13 @@ body:
     id: mode
     attributes:
       label: Setup
-      description: Vital Stim installs on the SPT server only.
+      description: Which Vital Stim components are installed?
       options:
-        - Standalone Vital Stim (Solo SPT)
-        - Vital Stim + Vital Surgery (Solo SPT)
-        - FIKA Co-op (Server Host)
+        - Client + Server (Solo SPT)
+        - Client + Server + Vital Surgery (Solo SPT)
+        - Server-Only (no BepInEx/plugins/VitalStim/)
+        - FIKA Co-op (Server Host + Client)
+        - FIKA Co-op (Server-Only)
     validations:
       required: true
 
@@ -49,8 +51,8 @@ body:
   - type: textarea
     id: logs
     attributes:
-      label: Server Console Log & Edited Config (Optional)
-      description: Paste any `[VitalStim]` lines from your server console (or `SPT_Runtime/user/logs/spt/spt*.log`) and any edited `config.json` settings.
+      label: Server/Client Logs & Edited Config (Optional)
+      description: Paste any `[VitalStim]` lines from your server console (or `SPT_Runtime/user/logs/spt/spt*.log`), `BepInEx/LogOutput.log`, and any edited `config.json` settings.
       render: text
     validations:
       required: false

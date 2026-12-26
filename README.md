@@ -2,7 +2,7 @@
 
 Adds a single-use `1x1` emergency surgical stimulant injector (`SURG`) for SPT `5.0.x` and SPT `4.1.x`.
 
-`Vital Stim` ships as a combined **client + server mod** (`SPT_Runtime/user/mods/VitalStim/` + `BepInEx/plugins/VitalStim/`) with zero custom Unity bundles and zero third-party mod dependencies. Install both folders together from the release archive for the full experience: walking while injecting (sprint, jump, and prone stay blocked), hold-hotbar limb selection for destroyed non-vital limbs, multi-use (`maxHpResource >= 2`) loop prevention, and SPT `4.1` buff-enabled limb targeting. The server mod has zero client dependencies and can still run server-only if needed, with documented trade-offs below.
+`Vital Stim` ships as a combined client + server mod (`SPT_Runtime/user/mods/VitalStim/` + `BepInEx/plugins/VitalStim/`) with zero custom Unity bundles and zero third-party mod dependencies. Install both folders together from the release archive for the full experience: walking while injecting (sprint, jump, and prone stay blocked), hold-hotbar limb selection for destroyed non-vital limbs, multi-use (`maxHpResource >= 2`) loop prevention, and SPT `4.1` buff-enabled limb targeting. The server mod has zero client dependencies and can still run server-only if needed, with documented trade-offs below.
 
 ## Downloads by SPT version
 
@@ -16,12 +16,12 @@ Adds a single-use `1x1` emergency surgical stimulant injector (`SURG`) for SPT `
 `SURG` fits in an Injector Case and fixes one blacked body part in `2` seconds instead of `16` seconds for a CMS kit or `20` seconds for a Surv12. You pay for that speed in permanent max-HP loss and a delayed crash once the fight is over.
 
 - Movement during the 2-second injection:
-  - With the bundled client plugin (`BepInEx/plugins/VitalStim/`, recommended): You can walk while injecting surgical stimulators like `SURG` (toggleable in-game via `F12` -> **Vital Stim** -> `Allow Walking While Injecting`, default `true`). Sprinting, jumping, going prone, and crawling remain blocked, standard CMS/Surv12 kits and leg-fracture splints stay stationary, and AI bots always stay on the vanilla path.
+  - With the bundled client plugin (`BepInEx/plugins/VitalStim/`, recommended): You can walk while injecting surgical stimulators like `SURG` (toggleable in-game via `F12` -> `Vital Stim` -> `Allow Walking While Injecting`, default `true`). Sprinting, jumping, going prone, and crawling remain blocked, standard CMS/Surv12 kits and leg-fracture splints stay stationary, and AI bots always stay on the vanilla path.
   - Server-only (without `BepInEx/plugins/VitalStim/`): The game locks movement during the `2`-second injection, just like a surgery kit.
 - Steeper max-HP cut: Retains `15%` to `30%` of the limb's max HP at Surgery Lv0 (vanilla CMS retains `25%` to `45%`; Surv12 retains `60%` to `72%`).
 - Short regen, delayed crash: Restores the part at `1` HP, runs `+1.5 HP/s` for `10s` (`15 HP` total across injured parts) so stray chip damage won't black it out right away, then applies `40s` Hands Tremor plus `-15` Energy and `-15` Hydration (`-0.6/s` for `25s`) after a `15s` delay.
 - Targeting and full-health use: Standalone `Vital Stim` restores a blacked **Stomach, arm, or leg** (the game blocks surgery on a blacked **Head** or **Thorax**; repairing Head or Thorax requires a client surgery mod such as [Vital Surgery](https://sp-mod.com/mod/3693/vital-surgery)). Using `SURG` at full health (or when only Head or Thorax is blacked) still consumes a charge (always on SPT `5.0`, and while `enableStimulatorBuffs` is `true` on SPT `4.1`). With the client plugin installed, hold-hotbar limb selection (destroyed non-vital limbs only), multi-use (`maxHpResource >= 2`) loop prevention, and the SPT `4.1` buff-enabled targeting fix stay active even if walking is toggled off.
-- Economy and loot: Sold by Therapist LL3 for `64,000 RUB` (`2` per restock) with a `28,000 RUB` Handbook value so trader sellback never turns a profit. Craft `2x` at Medstation Lv2 (`1x Propital + 2x Pile of Meds + 1x Disposable Syringe`, `70m`), or find rare spawns in medical containers and high-tier stimulator spots (skipping the Ground Zero tutorial).
+- Economy and loot: Sold by Therapist LL3 for `64,000 RUB` (`2` per restock) with a `28,000 RUB` Handbook value so trader sellback never turns a profit. Craft `2x` at Medstation Lv2 (`1x Propital + 2x Pile of Meds + 1x Disposable Syringe`, `70m`; non-durability reagents block `1/3` CMS kit recycling), or find rare spawns in medical containers and high-tier stimulator spots (skipping the Ground Zero tutorial).
 - Vanilla visuals: Clones the `SJ12` injector model and animations with a violet background and `SURG` tag, avoiding custom `.bundle` files and quest-turn-in stimulators.
 
 ## Install
@@ -55,7 +55,7 @@ Adds a single-use `1x1` emergency surgical stimulant injector (`SURG`) for SPT `
 > 1. Injections lock movement (stationary, like a CMS/Surv12 kit).
 > 2. Hold-hotbar limb selection is unavailable (use quick-use auto-targeting or Health-screen drag-and-drop instead).
 > 3. Setting `maxHpResource` to `2` or higher causes a re-injection loop when targeting a specific limb via Health-screen drag-and-drop.
-> 4. On **SPT `4.1.x`**, you must set `"enableStimulatorBuffs": false` in `config.json` (disabling regen and debuffs) or vanilla targeting redirects surgery to `Head` and fails to restore blacked limbs.
+> 4. On SPT `4.1.x`, you must set `"enableStimulatorBuffs": false` in `config.json` (disabling regen and debuffs) or vanilla targeting redirects surgery to `Head` and fails to restore blacked limbs.
 >
 > Pairing server-only `Vital Stim` with [Vital Surgery](https://sp-mod.com/mod/3693/vital-surgery) `v2.1.0+` (SPT `5.0.x`) or `v1.1.0+` (SPT `4.1.x`) automatically covers items 2–4 (hold-hotbar limb selection, multi-use loop prevention, and SPT `4.1` buff-enabled limb targeting), leaving walking while injecting as the only feature exclusive to `BepInEx/plugins/VitalStim/`.
 
@@ -66,7 +66,7 @@ Adds a single-use `1x1` emergency surgical stimulant injector (`SURG`) for SPT `
 
 ### Client plugin (`F12` Configuration Manager)
 
-Press `F12` in game and open **Vital Stim** (`BepInEx/config/com.terribleturtle.vitalstim.cfg`):
+Press `F12` in game and open `Vital Stim` (`BepInEx/config/com.terribleturtle.vitalstim.cfg`):
 
 | Setting | Default | What it does |
 | :--- | :---: | :--- |

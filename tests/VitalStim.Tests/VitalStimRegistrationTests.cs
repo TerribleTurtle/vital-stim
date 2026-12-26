@@ -130,7 +130,7 @@ public sealed class VitalStimRegistrationTests
     [InlineData(1, true, VitalStimConstants.BuffKey)]
     [InlineData(0, true, VitalStimConstants.BuffKey)]
     [InlineData(1, false, "")]
-    public void BuildCloneDetails_AppliesSurgeryPropertiesAndSpikeKnobs(
+    public void BuildCloneDetails_AppliesSurgeryPropertiesAndConfigKnobs(
         int maxHpResource,
         bool enableBuffs,
         string expectedBuffKey)

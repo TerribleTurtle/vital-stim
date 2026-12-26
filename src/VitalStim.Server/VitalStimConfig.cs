@@ -9,7 +9,7 @@ public sealed record VitalStimConfig
     public bool Enabled { get; init; } = true;
 
     /// <summary>
-    /// Item use count / MedKit resource pool. Default 1 for single-shot surgical stim (verified in Wave 1 live spike).
+    /// Item use count / MedKit resource pool. Default 1 for a single-shot surgical stimulant.
     /// </summary>
     public int MaxHpResource { get; init; } = 1;
 

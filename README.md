@@ -77,7 +77,7 @@ Hold-hotbar limb selection (destroyed Stomach, arms, and legs only), multi-use (
 
 ### Server mod (SIC `/configs` or `config.json`)
 
-Edit settings live in SPT's built-in Server Information Center Config Editor (`/configs` -> Vital Stim) or in `SPT_Runtime/user/mods/VitalStim/config.json`. If one field in `config.json` has the wrong JSON type, the loader resets only that field and keeps the rest of your edits.
+Edit settings live in SPT's built-in Server Information Center Config Editor (`/configs` -> Vital Stim) or in `SPT_Runtime/user/mods/VitalStim/config.json`. Live SIC changes take effect immediately on the server (reload or re-select `Vital Stim` if the SIC text box still displays previous JSON after clicking Apply Now). If one field in `config.json` has the wrong JSON type, the loader resets only that field and keeps the rest of your edits.
 
 | Setting | Default | What it does |
 | :--- | :---: | :--- |

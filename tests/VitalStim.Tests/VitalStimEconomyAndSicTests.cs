@@ -372,7 +372,10 @@ public sealed class VitalStimEconomyAndSicTests
             await registration.ApplyToRuntimeAsync!(updated, CancellationToken.None);
 
             Assert.Equal(updated, configState.Current);
-            Assert.Equal(updated, Assert.Single(provider.GetConfigs()).RuntimeConfig);
+            // SPT's ConfigEditorService.ApplyToRuntimeAsync serializes the ALREADY-CAPTURED
+            // registration.RuntimeConfig back to the SIC UI after invoking ApplyToRuntimeAsync.
+            Assert.Equal(updated, registration.RuntimeConfig);
+            Assert.Same(registration.RuntimeConfig, Assert.Single(provider.GetConfigs()).RuntimeConfig);
             Assert.Equal(2, templateTable.Items[itemId].Properties!.MaxHpResource);
             Assert.Equal(30000, templateTable.Handbook.Items[0].Price);
             Assert.Equal(54000, templateTable.Prices[itemId]);
@@ -380,10 +383,13 @@ public sealed class VitalStimEconomyAndSicTests
             Assert.NotNull(hideoutTable.Production.Recipes);
             Assert.Single(hideoutTable.Production.Recipes);
             Assert.Empty(logger.Warnings);
+            Assert.Contains(logger.Infos, msg => msg.Contains("Saved config.json", StringComparison.Ordinal) && msg.Contains("@ 65000 RUB", StringComparison.Ordinal));
+            Assert.Contains(logger.Infos, msg => msg.Contains("SIC config applied live", StringComparison.Ordinal) && msg.Contains("maxHp=2", StringComparison.Ordinal) && msg.Contains("LL4 @ 65000 RUB", StringComparison.Ordinal));
 
-            // Out-of-range edit sanitizes and logs exactly once per invalid field during live apply.
+            // Out-of-range edit sanitizes, logs once, and updates pre-captured RuntimeConfig in place.
             await registration.ApplyToRuntimeAsync!(updated with { TherapistLoyaltyLevel = 9 }, CancellationToken.None);
             Assert.Equal(4, configState.Current.TherapistLoyaltyLevel);
+            Assert.Equal(4, ((VitalStimConfig)registration.RuntimeConfig).TherapistLoyaltyLevel);
             Assert.Single(logger.Warnings, w => w.Contains("therapistLoyaltyLevel", StringComparison.Ordinal));
 
             // Toggling SafeUninstallMode live removes Therapist offer and Medstation craft while keeping item template.
@@ -391,6 +397,7 @@ public sealed class VitalStimEconomyAndSicTests
             await registration.ApplyToRuntimeAsync!(uninstallConfig, CancellationToken.None);
 
             Assert.Equal(uninstallConfig, configState.Current);
+            Assert.Equal(uninstallConfig, registration.RuntimeConfig);
             Assert.Empty(therapist.Assort.Items);
             Assert.Empty(hideoutTable.Production.Recipes);
             Assert.True(templateTable.Items.ContainsKey(itemId));
@@ -402,6 +409,63 @@ public sealed class VitalStimEconomyAndSicTests
                 Directory.Delete(tempDir, recursive: true);
             }
         }
+    }
+
+    [Fact]
+    public void ConfigState_UpdateMutatesRuntimeConfigInPlaceForEveryPropertyAndIsolatesCurrentSnapshot()
+    {
+        VitalStimConfig defaults = new();
+        VitalStimConfig nonDefaults = new()
+        {
+            Enabled = false,
+            MaxHpResource = 5,
+            UseTimeSeconds = 4.5,
+            HealthPenaltyMin = 20.0,
+            HealthPenaltyMax = 45.0,
+            BackgroundColor = "green",
+            EnableStimulatorBuffs = false,
+            RegenHealthRatePerSecond = 2.5,
+            RegenDurationSeconds = 18.0,
+            DebuffDelaySeconds = 22.0,
+            TremorDurationSeconds = 55.0,
+            EnergyDrainPerSecond = -1.2,
+            HydrationDrainPerSecond = -0.9,
+            DrainDurationSeconds = 30.0,
+            HandbookPriceRoubles = 31000.0,
+            FleaPriceRoubles = 72000.0,
+            UseLiveFleaPriceAnchor = true,
+            FleaPriceAnchorMultiplier = 0.85,
+            AddTherapistOffer = false,
+            TherapistPriceRoubles = 55000.0,
+            TherapistLoyaltyLevel = 4,
+            TherapistBuyLimit = 4,
+            EnableMedstationCraft = false,
+            MedstationLevel = 3,
+            CraftTimeSeconds = 5400.0,
+            CraftOutputCount = 3,
+            EnableLootSpawns = false,
+            LootSpawnWeightMultiplier = 0.75,
+            SafeUninstallMode = true,
+            SafeUninstallRefundRoubles = false,
+        };
+
+        // Guard against adding a new VitalStimConfig property without wiring CopyFrom().
+        foreach (System.Reflection.PropertyInfo property in typeof(VitalStimConfig).GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance))
+        {
+            Assert.NotEqual(property.GetValue(defaults), property.GetValue(nonDefaults));
+        }
+
+        VitalStimConfigState state = new();
+        VitalStimConfig preCapturedRuntime = state.RuntimeConfig;
+        VitalStimConfig initialSnapshot = state.Current;
+
+        state.Update(nonDefaults);
+
+        Assert.Same(preCapturedRuntime, state.RuntimeConfig);
+        Assert.Equal(nonDefaults, preCapturedRuntime);
+        Assert.Equal(nonDefaults, state.Current);
+        Assert.Equal(defaults, initialSnapshot);
+        Assert.NotSame(state.Current, state.RuntimeConfig);
     }
 
     private static SpawnpointTemplate CreateSpawnpointTemplate(string id, List<SptLootItem> items)
@@ -461,6 +525,7 @@ public sealed class VitalStimEconomyAndSicTests
     private sealed class RecordingLogger<T> : ISptLogger<T>
     {
         public List<string> Warnings { get; } = [];
+        public List<string> Infos { get; } = [];
 
         public bool IsLogEnabled(LogLevel logLevel) => false;
         public void Log(LogLevel logLevel, string data, Spectre.Console.Color? textColor = null, Spectre.Console.Color? backgroundColor = null, Exception? ex = null) { }
@@ -468,7 +533,7 @@ public sealed class VitalStimEconomyAndSicTests
         public void Error(string data, Exception? ex = null) { }
         public void Warning(string data, Exception? ex = null) => Warnings.Add(data);
         public void Success(string data, Exception? ex = null) { }
-        public void Info(string data, Exception? ex = null) { }
+        public void Info(string data, Exception? ex = null) => Infos.Add(data);
         public void Debug(string data, Exception? ex = null) { }
         public void Critical(string data, Exception? ex = null) { }
     }

@@ -25,7 +25,7 @@ public sealed class VitalStimConfigEditorProvider(
         {
             Id = VitalStimConstants.SicConfigId,
             DisplayName = VitalStimConstants.SicDisplayName,
-            RuntimeConfig = configState.Current,
+            RuntimeConfig = configState.RuntimeConfig,
             RuntimeType = typeof(VitalStimConfig),
             FilePath = configState.ConfigFilePath,
             FileName = VitalStimConstants.ConfigFileName,
@@ -61,6 +61,11 @@ public sealed class VitalStimConfigEditorProvider(
         }
 
         await VitalStimConfigLoader.SaveToFileAsync(configState.ConfigFilePath, toSave, cancellationToken).ConfigureAwait(false);
+        logger.Info(
+            $"[{VitalStimConstants.ModName}] Saved {VitalStimConstants.ConfigFileName} from SIC "
+            + $"(enabled={toSave.Enabled}, safeUninstall={toSave.SafeUninstallMode}, maxHp={toSave.MaxHpResource}, "
+            + $"flea={toSave.FleaPriceRoubles:0} RUB, "
+            + $"therapist={(toSave.AddTherapistOffer ? $"LL{toSave.TherapistLoyaltyLevel} @ {toSave.TherapistPriceRoubles:0} RUB" : "off")}).");
     }
 
     internal ValueTask ApplyToRuntimeAsync(object updatedConfig, CancellationToken cancellationToken)
@@ -84,11 +89,15 @@ public sealed class VitalStimConfigEditorProvider(
                 hideoutTable,
                 sanitized);
 
+            bool lootActive = sanitized.Enabled && !sanitized.SafeUninstallMode && sanitized.EnableLootSpawns && sanitized.LootSpawnWeightMultiplier > 0;
             logger.Info(
                 $"[{VitalStimConstants.ModName}] SIC config applied live "
                 + $"(enabled={sanitized.Enabled}, safeUninstall={sanitized.SafeUninstallMode}, "
-                + $"flea={summary.ResolvedFleaPrice:0} RUB, therapist={(summary.TherapistOfferActive ? $"LL{sanitized.TherapistLoyaltyLevel}" : "off")}, "
-                + $"craft={(summary.MedstationCraftActive ? $"Medstation Lv{sanitized.MedstationLevel} x{sanitized.CraftOutputCount}" : "off")}).");
+                + $"maxHp={sanitized.MaxHpResource}, retention={sanitized.HealthPenaltyMin:0}-{sanitized.HealthPenaltyMax:0}%, "
+                + $"buffs={summary.BuffCount}, flea={summary.ResolvedFleaPrice:0} RUB, "
+                + $"therapist={(summary.TherapistOfferActive ? $"LL{sanitized.TherapistLoyaltyLevel} @ {sanitized.TherapistPriceRoubles:0} RUB" : "off")}, "
+                + $"craft={(summary.MedstationCraftActive ? $"Medstation Lv{sanitized.MedstationLevel} x{sanitized.CraftOutputCount}" : "off")}, "
+                + $"loot={(lootActive ? $"x{sanitized.LootSpawnWeightMultiplier:0.##}" : "off")}).");
 
             if (sanitized.SafeUninstallMode)
             {

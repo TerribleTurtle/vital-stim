@@ -6,86 +6,123 @@ namespace VitalStim.Server;
 
 public sealed record VitalStimConfig
 {
-    public bool Enabled { get; init; } = true;
+    public bool Enabled { get; set; } = true;
 
     /// <summary>
     /// Item use count / MedKit resource pool. Default 1 for a single-shot surgical stimulant.
     /// </summary>
-    public int MaxHpResource { get; init; } = 1;
+    public int MaxHpResource { get; set; } = 1;
 
-    public double UseTimeSeconds { get; init; } = 2.0;
+    public double UseTimeSeconds { get; set; } = 2.0;
 
     /// <summary>
     /// Minimum retained max HP percentage after restoring a destroyed limb (vanilla CMS = 25, Surv12 = 60).
     /// Higher numbers retain MORE max HP.
     /// </summary>
-    public double HealthPenaltyMin { get; init; } = 15.0;
+    public double HealthPenaltyMin { get; set; } = 15.0;
 
     /// <summary>
     /// Maximum retained max HP percentage after restoring a destroyed limb (vanilla CMS = 45, Surv12 = 72).
     /// Higher numbers retain MORE max HP.
     /// </summary>
-    public double HealthPenaltyMax { get; init; } = 30.0;
+    public double HealthPenaltyMax { get; set; } = 30.0;
 
-    public string BackgroundColor { get; init; } = "violet";
+    public string BackgroundColor { get; set; } = "violet";
 
-    public bool EnableStimulatorBuffs { get; init; } = true;
+    public bool EnableStimulatorBuffs { get; set; } = true;
 
-    public double RegenHealthRatePerSecond { get; init; } = 1.5;
+    public double RegenHealthRatePerSecond { get; set; } = 1.5;
 
-    public double RegenDurationSeconds { get; init; } = 10.0;
+    public double RegenDurationSeconds { get; set; } = 10.0;
 
-    public double DebuffDelaySeconds { get; init; } = 15.0;
+    public double DebuffDelaySeconds { get; set; } = 15.0;
 
-    public double TremorDurationSeconds { get; init; } = 40.0;
+    public double TremorDurationSeconds { get; set; } = 40.0;
 
-    public double EnergyDrainPerSecond { get; init; } = -0.6;
+    public double EnergyDrainPerSecond { get; set; } = -0.6;
 
-    public double HydrationDrainPerSecond { get; init; } = -0.6;
+    public double HydrationDrainPerSecond { get; set; } = -0.6;
 
-    public double DrainDurationSeconds { get; init; } = 25.0;
+    public double DrainDurationSeconds { get; set; } = 25.0;
 
-    public double HandbookPriceRoubles { get; init; } = 28000.0;
+    public double HandbookPriceRoubles { get; set; } = 28000.0;
 
-    public double FleaPriceRoubles { get; init; } = 64000.0;
+    public double FleaPriceRoubles { get; set; } = 64000.0;
 
     /// <summary>
     /// When true, derives the flea market price dynamically from live Propital + CMS prices
     /// multiplied by <see cref="FleaPriceAnchorMultiplier"/> (falling back to <see cref="FleaPriceRoubles"/>).
     /// </summary>
-    public bool UseLiveFleaPriceAnchor { get; init; }
+    public bool UseLiveFleaPriceAnchor { get; set; }
 
-    public double FleaPriceAnchorMultiplier { get; init; } = 0.70;
+    public double FleaPriceAnchorMultiplier { get; set; } = 0.70;
 
-    public bool AddTherapistOffer { get; init; } = true;
+    public bool AddTherapistOffer { get; set; } = true;
 
-    public double TherapistPriceRoubles { get; init; } = 64000.0;
+    public double TherapistPriceRoubles { get; set; } = 64000.0;
 
-    public int TherapistLoyaltyLevel { get; init; } = 3;
+    public int TherapistLoyaltyLevel { get; set; } = 3;
 
-    public int TherapistBuyLimit { get; init; } = 2;
+    public int TherapistBuyLimit { get; set; } = 2;
 
-    public bool EnableMedstationCraft { get; init; } = true;
+    public bool EnableMedstationCraft { get; set; } = true;
 
-    public int MedstationLevel { get; init; } = 2;
+    public int MedstationLevel { get; set; } = 2;
 
-    public double CraftTimeSeconds { get; init; } = 4200.0;
+    public double CraftTimeSeconds { get; set; } = 4200.0;
 
-    public int CraftOutputCount { get; init; } = 2;
+    public int CraftOutputCount { get; set; } = 2;
 
-    public bool EnableLootSpawns { get; init; } = true;
+    public bool EnableLootSpawns { get; set; } = true;
 
-    public double LootSpawnWeightMultiplier { get; init; } = 0.35;
+    public double LootSpawnWeightMultiplier { get; set; } = 0.35;
 
-    public bool SafeUninstallMode { get; init; }
+    public bool SafeUninstallMode { get; set; }
 
-    public bool SafeUninstallRefundRoubles { get; init; } = true;
+    public bool SafeUninstallRefundRoubles { get; set; } = true;
+
+    internal void CopyFrom(VitalStimConfig source)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+
+        Enabled = source.Enabled;
+        MaxHpResource = source.MaxHpResource;
+        UseTimeSeconds = source.UseTimeSeconds;
+        HealthPenaltyMin = source.HealthPenaltyMin;
+        HealthPenaltyMax = source.HealthPenaltyMax;
+        BackgroundColor = source.BackgroundColor;
+        EnableStimulatorBuffs = source.EnableStimulatorBuffs;
+        RegenHealthRatePerSecond = source.RegenHealthRatePerSecond;
+        RegenDurationSeconds = source.RegenDurationSeconds;
+        DebuffDelaySeconds = source.DebuffDelaySeconds;
+        TremorDurationSeconds = source.TremorDurationSeconds;
+        EnergyDrainPerSecond = source.EnergyDrainPerSecond;
+        HydrationDrainPerSecond = source.HydrationDrainPerSecond;
+        DrainDurationSeconds = source.DrainDurationSeconds;
+        HandbookPriceRoubles = source.HandbookPriceRoubles;
+        FleaPriceRoubles = source.FleaPriceRoubles;
+        UseLiveFleaPriceAnchor = source.UseLiveFleaPriceAnchor;
+        FleaPriceAnchorMultiplier = source.FleaPriceAnchorMultiplier;
+        AddTherapistOffer = source.AddTherapistOffer;
+        TherapistPriceRoubles = source.TherapistPriceRoubles;
+        TherapistLoyaltyLevel = source.TherapistLoyaltyLevel;
+        TherapistBuyLimit = source.TherapistBuyLimit;
+        EnableMedstationCraft = source.EnableMedstationCraft;
+        MedstationLevel = source.MedstationLevel;
+        CraftTimeSeconds = source.CraftTimeSeconds;
+        CraftOutputCount = source.CraftOutputCount;
+        EnableLootSpawns = source.EnableLootSpawns;
+        LootSpawnWeightMultiplier = source.LootSpawnWeightMultiplier;
+        SafeUninstallMode = source.SafeUninstallMode;
+        SafeUninstallRefundRoubles = source.SafeUninstallRefundRoubles;
+    }
 }
 
 [Injectable(InjectionType.Singleton)]
 public sealed class VitalStimConfigState
 {
     private readonly Lock _syncRoot = new();
+    private readonly VitalStimConfig _runtimeConfig = new();
     private VitalStimConfig _current = new();
     private string _configFilePath;
 
@@ -96,6 +133,9 @@ public sealed class VitalStimConfigState
         _configFilePath = Path.Combine(modDir, VitalStimConstants.ConfigFileName);
     }
 
+    /// <summary>
+    /// Isolated snapshot for thread-safe runtime readers (e.g., location loot transformers).
+    /// </summary>
     public VitalStimConfig Current
     {
         get
@@ -106,6 +146,13 @@ public sealed class VitalStimConfigState
             }
         }
     }
+
+    /// <summary>
+    /// Persistent mutable instance registered with SPT's SIC <c>ConfigEditorService</c>, which
+    /// serializes the pre-captured <c>Registration.RuntimeConfig</c> reference back to the web UI
+    /// after invoking <c>ApplyToRuntimeAsync</c>.
+    /// </summary>
+    public VitalStimConfig RuntimeConfig => _runtimeConfig;
 
     public string ConfigFilePath
     {
@@ -134,6 +181,7 @@ public sealed class VitalStimConfigState
         lock (_syncRoot)
         {
             _current = sanitized;
+            _runtimeConfig.CopyFrom(sanitized);
         }
 
         return (sanitized, warnings);

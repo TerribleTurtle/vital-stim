@@ -24,6 +24,18 @@ public static class VitalStimRegistrar
 {
     public const double MedicalContainerRelativeFactor = 0.20;
 
+    /// <summary>
+    /// Matches vanilla CMS/Surv12 non-vital surgical priority (Stomach -> legs -> arms, zero Head/Chest).
+    /// </summary>
+    public static readonly IReadOnlyList<string> DefaultBodyPartPriority =
+    [
+        "Stomach",
+        "RightLeg",
+        "LeftLeg",
+        "RightArm",
+        "LeftArm",
+    ];
+
     public static NewItemFromCloneDetails BuildCloneDetails(
         VitalStimConfig config,
         double? resolvedFleaPrice = null)
@@ -67,6 +79,7 @@ public static class VitalStimRegistrar
         target.MaxHpResource = config.MaxHpResource;
         target.MedUseTime = config.UseTimeSeconds;
         target.HpResourceRate = 0;
+        target.BodyPartPriority = [.. DefaultBodyPartPriority];
         target.BackgroundColor = config.BackgroundColor;
         target.StimulatorBuffs = config.EnableStimulatorBuffs ? VitalStimConstants.BuffKey : string.Empty;
         target.EffectsDamage = BuildDestroyedPartEffects(config);

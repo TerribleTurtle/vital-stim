@@ -181,7 +181,9 @@ public sealed class VitalStimRegistrationTests
         Assert.Equal(maxHpResource, details.OverrideProperties.MaxHpResource);
         Assert.Equal(2.0, details.OverrideProperties.MedUseTime);
         Assert.Equal(0, details.OverrideProperties.HpResourceRate);
-        Assert.Null(details.OverrideProperties.BodyPartPriority);
+        Assert.Equal(
+            ["Stomach", "RightLeg", "LeftLeg", "RightArm", "LeftArm"],
+            details.OverrideProperties.BodyPartPriority);
         Assert.Equal("violet", details.OverrideProperties.BackgroundColor);
         Assert.Equal(expectedBuffKey, details.OverrideProperties.StimulatorBuffs);
 

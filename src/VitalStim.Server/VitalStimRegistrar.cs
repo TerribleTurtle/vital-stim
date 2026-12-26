@@ -51,10 +51,9 @@ public static class VitalStimRegistrar
                     Name = "Vital Stim surgical injector",
                     ShortName = "SURG",
                     Description =
-                        "An experimental single-use emergency surgical stimulant designed for rapid field stabilization under fire. "
-                        + "Combines fast-acting tissue-bonding compounds with a brief cellular regeneration burst to restore a severely "
-                        + "damaged limb at the cost of heavy scar tissue and reduced tissue capacity. Permitted for emergency trauma "
-                        + "use only; causes delayed neuromuscular tremor and rapid metabolic depletion.",
+                        "An experimental emergency surgical stimulant for rapid trauma stabilization under fire. "
+                        + "Fast-acting tissue-bonding compounds restore a destroyed limb at the cost of heavy "
+                        + "scarring, delayed tremor, and metabolic drain.",
                 },
             },
             OverrideProperties = new TemplateItemProperties

@@ -35,19 +35,19 @@ public sealed record VitalStimConfig
 
     public double RegenDurationSeconds { get; init; } = 10.0;
 
-    public double DebuffDelaySeconds { get; init; } = 20.0;
+    public double DebuffDelaySeconds { get; init; } = 15.0;
 
-    public double TremorDurationSeconds { get; init; } = 30.0;
+    public double TremorDurationSeconds { get; init; } = 40.0;
 
-    public double EnergyDrainPerSecond { get; init; } = -0.5;
+    public double EnergyDrainPerSecond { get; init; } = -0.6;
 
-    public double HydrationDrainPerSecond { get; init; } = -0.5;
+    public double HydrationDrainPerSecond { get; init; } = -0.6;
 
-    public double DrainDurationSeconds { get; init; } = 20.0;
+    public double DrainDurationSeconds { get; init; } = 25.0;
 
-    public double HandbookPriceRoubles { get; init; } = 25000.0;
+    public double HandbookPriceRoubles { get; init; } = 28000.0;
 
-    public double FleaPriceRoubles { get; init; } = 50000.0;
+    public double FleaPriceRoubles { get; init; } = 64000.0;
 
     /// <summary>
     /// When true, derives the flea market price dynamically from live Propital + CMS prices
@@ -55,21 +55,21 @@ public sealed record VitalStimConfig
     /// </summary>
     public bool UseLiveFleaPriceAnchor { get; init; }
 
-    public double FleaPriceAnchorMultiplier { get; init; } = 0.55;
+    public double FleaPriceAnchorMultiplier { get; init; } = 0.70;
 
     public bool AddTherapistOffer { get; init; } = true;
 
-    public double TherapistPriceRoubles { get; init; } = 50000.0;
+    public double TherapistPriceRoubles { get; init; } = 64000.0;
 
     public int TherapistLoyaltyLevel { get; init; } = 3;
 
-    public int TherapistBuyLimit { get; init; } = 3;
+    public int TherapistBuyLimit { get; init; } = 2;
 
     public bool EnableMedstationCraft { get; init; } = true;
 
     public int MedstationLevel { get; init; } = 2;
 
-    public double CraftTimeSeconds { get; init; } = 3600.0;
+    public double CraftTimeSeconds { get; init; } = 4200.0;
 
     public int CraftOutputCount { get; init; } = 2;
 
@@ -283,6 +283,7 @@ public static class VitalStimConfigLoader
         List<string>? existingWarnings = null)
     {
         ArgumentNullException.ThrowIfNull(raw);
+        VitalStimConfig defaults = new();
         List<string> warnings = existingWarnings ?? [];
 
         int maxHpResource = ClampInt(raw.MaxHpResource, 0, 100, "maxHpResource", warnings);
@@ -290,42 +291,42 @@ public static class VitalStimConfigLoader
         double useTime = raw.UseTimeSeconds;
         if (!double.IsFinite(useTime) || useTime < 0.5 || useTime > 60.0)
         {
-            warnings.Add($"useTimeSeconds ({useTime}) must be within [0.5, 60]; reset to 2.0.");
-            useTime = 2.0;
+            warnings.Add($"useTimeSeconds ({useTime}) must be within [0.5, 60]; reset to {defaults.UseTimeSeconds:0.0}.");
+            useTime = defaults.UseTimeSeconds;
         }
 
-        double penMin = ClampFinite(raw.HealthPenaltyMin, 1.0, 100.0, 15.0, "healthPenaltyMin", warnings);
-        double penMax = ClampFinite(raw.HealthPenaltyMax, 1.0, 100.0, 30.0, "healthPenaltyMax", warnings);
+        double penMin = ClampFinite(raw.HealthPenaltyMin, 1.0, 100.0, defaults.HealthPenaltyMin, "healthPenaltyMin", warnings);
+        double penMax = ClampFinite(raw.HealthPenaltyMax, 1.0, 100.0, defaults.HealthPenaltyMax, "healthPenaltyMax", warnings);
         if (penMin > penMax)
         {
             warnings.Add($"healthPenaltyMin ({penMin}) exceeded healthPenaltyMax ({penMax}); swapped values.");
             (penMin, penMax) = (penMax, penMin);
         }
 
-        string bgColor = string.IsNullOrWhiteSpace(raw.BackgroundColor) ? "violet" : raw.BackgroundColor.Trim().ToLowerInvariant();
+        string bgColor = string.IsNullOrWhiteSpace(raw.BackgroundColor) ? defaults.BackgroundColor : raw.BackgroundColor.Trim().ToLowerInvariant();
         if (!VitalStimConstants.ValidBackgroundColors.Contains(bgColor))
         {
-            warnings.Add($"backgroundColor ('{raw.BackgroundColor}') is not a valid vanilla color; reset to 'violet'.");
-            bgColor = "violet";
+            warnings.Add($"backgroundColor ('{raw.BackgroundColor}') is not a valid vanilla color; reset to '{defaults.BackgroundColor}'.");
+            bgColor = defaults.BackgroundColor;
         }
 
-        double regenRate = ClampFinite(raw.RegenHealthRatePerSecond, 0.0, 50.0, 1.5, "regenHealthRatePerSecond", warnings);
-        double regenDuration = ClampFinite(raw.RegenDurationSeconds, 0.0, 600.0, 10.0, "regenDurationSeconds", warnings);
-        double debuffDelay = ClampFinite(raw.DebuffDelaySeconds, 0.0, 600.0, 20.0, "debuffDelaySeconds", warnings);
-        double tremorDuration = ClampFinite(raw.TremorDurationSeconds, 0.0, 600.0, 30.0, "tremorDurationSeconds", warnings);
-        double energyDrain = ClampFinite(raw.EnergyDrainPerSecond, -10.0, 10.0, -0.5, "energyDrainPerSecond", warnings);
-        double hydrationDrain = ClampFinite(raw.HydrationDrainPerSecond, -10.0, 10.0, -0.5, "hydrationDrainPerSecond", warnings);
-        double drainDuration = ClampFinite(raw.DrainDurationSeconds, 0.0, 600.0, 20.0, "drainDurationSeconds", warnings);
-        double handbookPrice = ClampFinite(raw.HandbookPriceRoubles, 1.0, 10_000_000.0, 25000.0, "handbookPriceRoubles", warnings);
-        double fleaPrice = ClampFinite(raw.FleaPriceRoubles, 1.0, 10_000_000.0, 50000.0, "fleaPriceRoubles", warnings);
-        double fleaAnchorMultiplier = ClampFinite(raw.FleaPriceAnchorMultiplier, 0.1, 5.0, 0.55, "fleaPriceAnchorMultiplier", warnings);
-        double therapistPrice = ClampFinite(raw.TherapistPriceRoubles, 1.0, 10_000_000.0, 50000.0, "therapistPriceRoubles", warnings);
+        double regenRate = ClampFinite(raw.RegenHealthRatePerSecond, 0.0, 50.0, defaults.RegenHealthRatePerSecond, "regenHealthRatePerSecond", warnings);
+        double regenDuration = ClampFinite(raw.RegenDurationSeconds, 0.0, 600.0, defaults.RegenDurationSeconds, "regenDurationSeconds", warnings);
+        double debuffDelay = ClampFinite(raw.DebuffDelaySeconds, 0.0, 600.0, defaults.DebuffDelaySeconds, "debuffDelaySeconds", warnings);
+        double tremorDuration = ClampFinite(raw.TremorDurationSeconds, 0.0, 600.0, defaults.TremorDurationSeconds, "tremorDurationSeconds", warnings);
+        double energyDrain = ClampFinite(raw.EnergyDrainPerSecond, -10.0, 10.0, defaults.EnergyDrainPerSecond, "energyDrainPerSecond", warnings);
+        double hydrationDrain = ClampFinite(raw.HydrationDrainPerSecond, -10.0, 10.0, defaults.HydrationDrainPerSecond, "hydrationDrainPerSecond", warnings);
+        double drainDuration = ClampFinite(raw.DrainDurationSeconds, 0.0, 600.0, defaults.DrainDurationSeconds, "drainDurationSeconds", warnings);
+        double handbookPrice = ClampFinite(raw.HandbookPriceRoubles, 1.0, 10_000_000.0, defaults.HandbookPriceRoubles, "handbookPriceRoubles", warnings);
+        double fleaPrice = ClampFinite(raw.FleaPriceRoubles, 1.0, 10_000_000.0, defaults.FleaPriceRoubles, "fleaPriceRoubles", warnings);
+        double fleaAnchorMultiplier = ClampFinite(raw.FleaPriceAnchorMultiplier, 0.1, 5.0, defaults.FleaPriceAnchorMultiplier, "fleaPriceAnchorMultiplier", warnings);
+        double therapistPrice = ClampFinite(raw.TherapistPriceRoubles, 1.0, 10_000_000.0, defaults.TherapistPriceRoubles, "therapistPriceRoubles", warnings);
         int loyaltyLevel = ClampInt(raw.TherapistLoyaltyLevel, 1, 4, "therapistLoyaltyLevel", warnings);
         int buyLimit = ClampInt(raw.TherapistBuyLimit, 0, 1000, "therapistBuyLimit", warnings);
         int medstationLevel = ClampInt(raw.MedstationLevel, 1, 3, "medstationLevel", warnings);
-        double craftTime = ClampFinite(raw.CraftTimeSeconds, 60.0, 86400.0, 3600.0, "craftTimeSeconds", warnings);
+        double craftTime = ClampFinite(raw.CraftTimeSeconds, 60.0, 86400.0, defaults.CraftTimeSeconds, "craftTimeSeconds", warnings);
         int craftOutputCount = ClampInt(raw.CraftOutputCount, 1, 10, "craftOutputCount", warnings);
-        double lootWeightMultiplier = ClampFinite(raw.LootSpawnWeightMultiplier, 0.0, 5.0, 0.35, "lootSpawnWeightMultiplier", warnings);
+        double lootWeightMultiplier = ClampFinite(raw.LootSpawnWeightMultiplier, 0.0, 5.0, defaults.LootSpawnWeightMultiplier, "lootSpawnWeightMultiplier", warnings);
 
         VitalStimConfig sanitized = raw with
         {

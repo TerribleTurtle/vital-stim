@@ -148,16 +148,16 @@ public sealed class VitalStimEconomyAndSicTests
         Assert.Equal((int)HideoutAreas.MedStation, areaReq.AreaType);
         Assert.Equal(3, areaReq.RequiredLevel);
 
-        List<string> itemReagents = recipe.Requirements
+        Dictionary<string, int?> itemReagents = recipe.Requirements
             .Where(r => r.Type == "Item")
-            .Select(r => r.TemplateId!.Value.ToString())
-            .ToList();
+            .ToDictionary(r => r.TemplateId!.Value.ToString(), r => r.Count);
 
         Assert.Equal(3, itemReagents.Count);
-        Assert.Contains(VitalStimConstants.PropitalTemplateId, itemReagents);
-        Assert.Contains(VitalStimConstants.PileOfMedsTemplateId, itemReagents);
-        Assert.Contains(VitalStimConstants.DisposableSyringeTemplateId, itemReagents);
-        Assert.DoesNotContain(VitalStimConstants.CmsTemplateId, itemReagents);
+        Assert.Equal(1, itemReagents[VitalStimConstants.PropitalTemplateId]);
+        Assert.Equal(2, itemReagents[VitalStimConstants.PileOfMedsTemplateId]);
+        Assert.Equal(1, itemReagents[VitalStimConstants.DisposableSyringeTemplateId]);
+        Assert.DoesNotContain(VitalStimConstants.CmsTemplateId, itemReagents.Keys);
+        Assert.DoesNotContain(recipe.Requirements, r => r.Type == "Tool");
 
         Assert.True(VitalStimRegistrar.RemoveMedstationCraft(hideoutTable));
         Assert.Empty(hideoutTable.Production.Recipes);

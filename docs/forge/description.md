@@ -11,15 +11,15 @@ Adds a single-use `1x1` emergency surgical stimulant injector (`SURG`) for SPT `
 
 - Movement during the 2-second injection: With both folders installed (recommended), you can walk while injecting surgical stimulators (toggleable in `F12` -> **Vital Stim**, default on) while sprinting, jumping, and going prone stay blocked. Standard CMS/Surv12 kits, leg-fracture splints, and AI bots always stay stationary.
 - Steeper permanent max-HP loss: Retains `15%` to `30%` of the restored part's max HP at Surgery Lv0 (vanilla CMS retains `25%` to `45%`, and Surv12 retains `60%` to `72%`).
-- Brief micro-regen, delayed crash: Restores the limb at `1` HP, runs `+1.5 HP/s` for `10s` (`15 HP` total) so stray chip damage won't black it out immediately, then triggers `30s` Hands Tremor plus `-10` Energy and `-10` Hydration (`-0.5/s` over `20s`) after a `20s` delay.
+- Brief micro-regen, delayed crash: Restores the limb at `1` HP, runs `+1.5 HP/s` for `10s` (`15 HP` total across injured parts) so stray chip damage won't black it out immediately, then triggers `40s` Hands Tremor plus `-15` Energy and `-15` Hydration (`-0.6/s` over `25s`) after a `15s` delay.
 - Full-health consumption & targeting: Standalone `Vital Stim` restores a blacked **Stomach, arm, or leg** (the game blocks field surgery on a blacked **Head** or **Thorax**; repairing Head or Thorax requires a client surgery mod such as [Vital Surgery](https://sp-mod.com/mod/3693/vital-surgery)). Injecting at full health (or when only Head or Thorax is blacked) still consumes a charge (always on SPT `5.0`, and while `enableStimulatorBuffs` is `true` on SPT `4.1`). Hold-hotbar limb selection (destroyed non-vital limbs only), multi-use (`maxHpResource >= 2`) loop prevention, and the SPT `4.1` buff-enabled targeting fix stay active whenever `BepInEx/plugins/VitalStim/` is installed, even if walking is toggled off.
 - Clean vanilla visuals: Clones the `SJ12` injector model and animations with a high-contrast `violet` background and `SURG` tag, avoiding quest turn-in stimulators and custom asset bundles.
 
 ## Economy & Raid Spawns
 
-- Therapist LL3: `50,000 RUB`, capped at `3` per trader restock.
-- Anti-arbitrage Handbook price: `25,000 RUB` Handbook base value so trader sellback stays well below buy cost, alongside a `50,000 RUB` Flea price (with an optional live `Propital + CMS` Flea price anchor).
-- Hideout Medstation Lv2 craft: `1x Propital + 1x Pile of Meds + 1x Disposable Syringe` -> `2x Vital Stim` in `60` minutes (uses non-durability reagents so `1/5` surgery kits cannot be recycled).
+- Therapist LL3: `64,000 RUB`, capped at `2` per trader restock.
+- Anti-arbitrage Handbook price: `28,000 RUB` Handbook base value so trader sellback stays well below buy cost, alongside a `64,000 RUB` Flea price (with an optional live `Propital + CMS` Flea price anchor).
+- Hideout Medstation Lv2 craft: `1x Propital + 2x Pile of Meds + 1x Disposable Syringe` -> `2x Vital Stim` in `70` minutes (uses non-durability reagents so `1/3` surgery kits cannot be recycled).
 - Rare medical loot: Spawns at `0.35x` relative weight in medical containers and high-tier stimulator spots across raid maps (skipping the Ground Zero tutorial).
 
 ## Configuration & Safe Uninstall {.tabset}
@@ -51,7 +51,7 @@ Deleting a custom-item mod while items still sit in a profile can leave orphaned
 
 1. Set `"safeUninstallMode": true` in `config.json` (or save it to disk from SIC `/configs`).
 2. Boot the SPT server once. `Vital Stim` scrubs all references across PMC/Scav stashes, Cultist Circle slots, hotbars, favorites, insured items, system/trader mail, insurance returns, BTR deliveries, Hideout crafts, Flea listings, equipment presets, wishlists, and encyclopedia entries, then saves clean profiles and logs `0 references remaining across N profiles`.
-3. While `"safeUninstallRefundRoubles": true` (default), removed owned injectors are refunded via system mail at `25,000 RUB` each.
+3. While `"safeUninstallRefundRoubles": true` (default), removed owned injectors are refunded via system mail at `28,000 RUB` each.
 4. Stop the server and delete `SPT_Runtime/user/mods/VitalStim/` (and `BepInEx/plugins/VitalStim/` if installed).
 
 {.endtabset}

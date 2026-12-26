@@ -336,7 +336,7 @@ public static class VitalStimRegistrar
 
     /// <summary>
     /// Adds or updates the Medstation craft using non-durability-cheesable reagents
-    /// (1x Propital + 1x Pile of Meds + 1x Disposable Syringe) so 1/5 CMS recycling is impossible.
+    /// (1x Propital + 2x Pile of Meds + 1x Disposable Syringe) so 1/3 CMS recycling is impossible.
     /// </summary>
     public static bool ConfigureMedstationCraft(HideoutTable hideoutTable, VitalStimConfig config)
     {
@@ -385,7 +385,7 @@ public static class VitalStimRegistrar
                 {
                     Type = "Item",
                     TemplateId = new MongoId(VitalStimConstants.PileOfMedsTemplateId),
-                    Count = 1,
+                    Count = 2,
                     IsFunctional = false,
                     IsEncoded = false,
                     IsSpawnedInSession = false,

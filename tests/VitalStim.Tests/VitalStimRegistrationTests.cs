@@ -30,12 +30,21 @@ public sealed class VitalStimRegistrationTests
         Assert.Equal(30.0, config.HealthPenaltyMax);
         Assert.Equal("violet", config.BackgroundColor);
         Assert.True(config.EnableStimulatorBuffs);
-        Assert.Equal(25000.0, config.HandbookPriceRoubles);
-        Assert.Equal(50000.0, config.FleaPriceRoubles);
+        Assert.Equal(15.0, config.DebuffDelaySeconds);
+        Assert.Equal(40.0, config.TremorDurationSeconds);
+        Assert.Equal(-0.6, config.EnergyDrainPerSecond);
+        Assert.Equal(-0.6, config.HydrationDrainPerSecond);
+        Assert.Equal(25.0, config.DrainDurationSeconds);
+        Assert.Equal(28000.0, config.HandbookPriceRoubles);
+        Assert.Equal(64000.0, config.FleaPriceRoubles);
         Assert.False(config.UseLiveFleaPriceAnchor);
+        Assert.Equal(0.70, config.FleaPriceAnchorMultiplier);
+        Assert.Equal(64000.0, config.TherapistPriceRoubles);
         Assert.Equal(3, config.TherapistLoyaltyLevel);
+        Assert.Equal(2, config.TherapistBuyLimit);
         Assert.True(config.EnableMedstationCraft);
         Assert.Equal(2, config.MedstationLevel);
+        Assert.Equal(4200.0, config.CraftTimeSeconds);
         Assert.Equal(2, config.CraftOutputCount);
         Assert.True(config.EnableLootSpawns);
         Assert.False(config.SafeUninstallMode);
@@ -79,15 +88,42 @@ public sealed class VitalStimRegistrationTests
     }
 
     [Fact]
-    public void RepoConfigJson_LoadsCleanlyWithZeroWarnings()
+    public void ConfigSanitizer_NonFiniteValues_FallBackToExactConfigDefaults()
+    {
+        VitalStimConfig nonFinite = new()
+        {
+            UseTimeSeconds = double.NaN,
+            HealthPenaltyMin = double.NaN,
+            HealthPenaltyMax = double.PositiveInfinity,
+            RegenHealthRatePerSecond = double.NaN,
+            RegenDurationSeconds = double.NegativeInfinity,
+            DebuffDelaySeconds = double.NaN,
+            TremorDurationSeconds = double.NaN,
+            EnergyDrainPerSecond = double.NaN,
+            HydrationDrainPerSecond = double.NaN,
+            DrainDurationSeconds = double.NaN,
+            HandbookPriceRoubles = double.NaN,
+            FleaPriceRoubles = double.NaN,
+            FleaPriceAnchorMultiplier = double.NaN,
+            TherapistPriceRoubles = double.NaN,
+            CraftTimeSeconds = double.NaN,
+            LootSpawnWeightMultiplier = double.NaN,
+        };
+
+        (VitalStimConfig sanitized, IReadOnlyList<string> warnings) = VitalStimConfigLoader.Sanitize(nonFinite);
+
+        Assert.Equal(new VitalStimConfig(), sanitized);
+        Assert.Equal(16, warnings.Count);
+    }
+
+    [Fact]
+    public void RepoConfigJson_LoadsCleanlyWithZeroWarningsAndMatchesCSharpDefaults()
     {
         string repoRoot = FindRepoRoot();
         (VitalStimConfig config, IReadOnlyList<string> warnings) = VitalStimConfigLoader.LoadFromDirectory(repoRoot);
 
         Assert.Empty(warnings);
-        Assert.True(config.Enabled);
-        Assert.Equal(1, config.MaxHpResource);
-        Assert.Equal("violet", config.BackgroundColor);
+        Assert.Equal(new VitalStimConfig(), config);
     }
 
     [Theory]
@@ -158,18 +194,18 @@ public sealed class VitalStimRegistrationTests
         Assert.Equal(1.0, regen.Delay);
 
         StimulatorBuffModel tremor = Assert.Single(buffs, b => b.BuffType == "HandsTremor");
-        Assert.Equal(20.0, tremor.Delay);
-        Assert.Equal(30.0, tremor.Duration);
+        Assert.Equal(15.0, tremor.Delay);
+        Assert.Equal(40.0, tremor.Duration);
 
         StimulatorBuffModel energy = Assert.Single(buffs, b => b.BuffType == "EnergyRate");
-        Assert.Equal(-0.5, energy.Value);
-        Assert.Equal(20.0, energy.Delay);
-        Assert.Equal(20.0, energy.Duration);
+        Assert.Equal(-0.6, energy.Value);
+        Assert.Equal(15.0, energy.Delay);
+        Assert.Equal(25.0, energy.Duration);
 
         StimulatorBuffModel hydration = Assert.Single(buffs, b => b.BuffType == "HydrationRate");
-        Assert.Equal(-0.5, hydration.Value);
-        Assert.Equal(20.0, hydration.Delay);
-        Assert.Equal(20.0, hydration.Duration);
+        Assert.Equal(-0.6, hydration.Value);
+        Assert.Equal(15.0, hydration.Delay);
+        Assert.Equal(25.0, hydration.Duration);
     }
 
     [Fact]

@@ -1,6 +1,6 @@
-Patch a blacked limb mid-fight without stopping to pull out a surgery kit.
+Fix a blacked Stomach, arm, or leg in `2` seconds while walking instead of stopping for a full surgery kit.
 
-`Vital Stim` adds `SURG`, a single-use `1x1` emergency surgical stimulator that fits in your Injector Case. It restores one destroyed limb at stimulator speed so you can stay in the fight, trading permanent max HP, stamina, tremor, and hydration for that speed.
+`Vital Stim` adds `SURG`, a single-use `1x1` surgical stimulator that fits in your Injector Case. It restores one destroyed non-vital limb at stimulator speed, trading steeper permanent max-HP loss, upfront energy and hydration drain, an immediate stamina crash, and hands tremor for that speed.
 
 > Pick the release matching your SPT minor version under the Versions tab (`~5.0.0` for SPT `5.0.x` or `~4.1.0` for SPT `4.1.x`).
 {.is-info}
@@ -18,22 +18,22 @@ Patch a blacked limb mid-fight without stopping to pull out a surgery kit.
 
 ## Details {.tabset}
 
-### Behavior & Pairing
+### Behavior & Compatibility
 
-- Targeting & full-health use: Uses standard CMS/Surv12 auto-target priority (Stomach -> Right Leg -> Left Leg -> Right Arm -> Left Arm) and supports hold-hotbar limb selection for destroyed non-vital limbs. Popping `SURG` at full health (or when only Head or Thorax is blacked) still consumes a charge.
-- Movement & AI: Walking while injecting is toggleable in `F12` -> `Vital Stim` (default `true`). Standard CMS/Surv12 kits, leg-fracture splints, and AI bots always stay on vanilla behavior.
-- Head & Thorax (`Vital Surgery`): Vanilla blocks field surgery on a blacked Head or Thorax. If you want `SURG` (or vanilla CMS/Surv12 kits) to repair Head and Thorax as well, [Vital Surgery](https://sp-mod.com/mod/3693/vital-surgery) (`v2.1.0+` for SPT `5.0.x`, `v1.1.0+` for SPT `4.1.x`) adds that support, unifies limb/vital priority across all surgical items, and keeps walking active for `SURG` on Head and Thorax (CMS and Surv12 remain stationary).
-- Zero custom bundles: Reuses the `SJ12` injector model and animations with a violet stash background and `SURG` tag, requiring zero Unity AssetBundles and zero third-party mod dependencies.
+- Targeting & full-health use: Standalone `Vital Stim` restores a blacked Stomach, arm, or leg using standard CMS/Surv12 auto-target priority (Stomach -> Right Leg -> Left Leg -> Right Arm -> Left Arm) and supports hold-hotbar limb selection for destroyed non-vital limbs. Using `SURG` at full health (or when only Head or Thorax is blacked) still consumes a charge.
+- Movement & AI: Walking while injecting is toggleable in `F12` -> `Vital Stim` (default `true`). Sprinting, jumping, prone, standard CMS/Surv12 kits, leg-fracture splints, and AI bots stay on the vanilla path.
+- Using with `Vital Surgery` (`v2.1.0+` on SPT `5.0.x`, `v1.1.0+` on SPT `4.1.x`): Standalone `Vital Stim` leaves blacked Head and Thorax blocked under vanilla rules. If you also run [Vital Surgery](https://sp-mod.com/mod/3693/vital-surgery), it unlocks Head and Thorax repair for `SURG` (as well as vanilla CMS and Surv12), unifies limb and vital priority across all surgical items, and combines vitals and non-vital limbs in the hold-hotbar wheel (`Vital Stim`'s client hooks defer at low priority). With `BepInEx/plugins/VitalStim/` installed, walking while injecting stays active for `SURG` on Head and Thorax while CMS, Surv12, splints, and AI bots stay stationary; if `Vital Stim` runs server-only, `Vital Surgery` still covers the limb wheel, multi-use loop prevention, and SPT `4.1` limb targeting for `SURG`, while `SURG` injections stay stationary.
+- Vanilla assets & boundaries: Reuses the `SJ12` injector model and animations with a violet stash background and `SURG` tag, requiring zero Unity AssetBundles and zero third-party mod dependencies.
 
 ### Install & Compatibility
 
 1. Stop your SPT server and close the game.
-2. Download the archive matching your SPT version from the Versions tab and extract it into your SPT root folder (the folder containing `SPT_Runtime/`). This installs both `SPT_Runtime/user/mods/VitalStim/` and `BepInEx/plugins/VitalStim/` together.
+2. Download the archive matching your SPT version from the Versions tab and extract it into your SPT root folder (the folder containing `SPT_Runtime/`). This installs both `SPT_Runtime/user/mods/VitalStim/` and `BepInEx/plugins/VitalStim/`.
 3. Start the server and look for `[VitalStim] Ready` in the console.
 
 Prefer stationary surgery? Keep `BepInEx/plugins/VitalStim/` installed and turn off `Allow Walking While Injecting` in `F12` so hold-hotbar limb selection, multi-use loop prevention, and the SPT `4.1` targeting fix stay active.
 
-> Server-only mode (optional): You can run `SPT_Runtime/user/mods/VitalStim/` without `BepInEx/plugins/VitalStim/`, with four trade-offs: injections stay stationary, hold-hotbar limb selection is unavailable, `maxHpResource >= 2` can loop on limb drag-and-drop, and on SPT `4.1.x` you must set `"enableStimulatorBuffs": false` in `config.json` or vanilla redirects surgery to `Head`. Pairing server-only `Vital Stim` with [Vital Surgery](https://sp-mod.com/mod/3693/vital-surgery) (`v2.1.0+` on SPT `5.0.x` or `v1.1.0+` on SPT `4.1.x`) covers the last three items automatically, leaving walking while injecting exclusive to `BepInEx/plugins/VitalStim/`.
+> Server-only mode (optional): You can run `SPT_Runtime/user/mods/VitalStim/` without `BepInEx/plugins/VitalStim/`, with four trade-offs: injections stay stationary, hold-hotbar limb selection is unavailable, `maxHpResource >= 2` can loop on limb drag-and-drop, and on SPT `4.1.x` you must set `"enableStimulatorBuffs": false` in `config.json` or vanilla redirects surgery to `Head`. If you also run [Vital Surgery](https://sp-mod.com/mod/3693/vital-surgery) (`v2.1.0+` on SPT `5.0.x` or `v1.1.0+` on SPT `4.1.x`) alongside server-only `Vital Stim`, `Vital Surgery` covers the limb wheel, multi-use loop prevention, and SPT `4.1` limb targeting while `SURG` injections stay stationary.
 {.is-warning}
 
 For FIKA co-op, install `SPT_Runtime/user/mods/VitalStim/` on the SPT server host and `BepInEx/plugins/VitalStim/` on player clients (not needed on Headless hosts).
@@ -45,7 +45,7 @@ Tune server settings live in SPT's Server Information Center (`/configs` -> Vita
 - Toggle trader stock, Medstation crafting, loot spawns, or stimulator buffs independently.
 - Adjust uses (`maxHpResource`), `useTimeSeconds`, `healthPenaltyMin` / `healthPenaltyMax`, `backgroundColor`, upfront Energy/Hydration costs, stamina hit, tremor, optional regen/drain, and rouble prices.
 - Per-field salvage resets only an invalid field while keeping the rest of your file. Setting `"enabled": false` disables trader, craft, and loot injection while keeping the item template registered so existing saves load cleanly.
-- Press `F12` -> `Vital Stim` in game to toggle `Allow Walking While Injecting` (default `true`). All client patches run at low priority, leave AI bots untouched, and defer cleanly to [Vital Surgery](https://sp-mod.com/mod/3693/vital-surgery).
+- Press `F12` -> `Vital Stim` in game to toggle `Allow Walking While Injecting` (default `true`). All client patches run at low priority, leave AI bots on the vanilla path, and defer cleanly to [Vital Surgery](https://sp-mod.com/mod/3693/vital-surgery).
 
 Safe Uninstall:
 

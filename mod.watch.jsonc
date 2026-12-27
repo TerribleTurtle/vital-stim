@@ -12,10 +12,12 @@
     "5d02797c86f774203f38e30a",
     "619cbf7d23893217ec30b689",
     "5c0e530286f7747fa1419862",
+    "544fb3f34bdc2d03748b456a",
     "5d1b3a5d86f774252167ba22",
     "5d1b3f2d86f774253763b735",
     "5909d4c186f7746ad34e805a",
-    "5909d24f86f77466f56e6855"
+    "5909d24f86f77466f56e6855",
+    "5d6fe50986f77449d97f7463"
   ],
   // Mod-owned deterministic 24-hex MongoIds defined in src/VitalStim.Server/VitalStimConstants.cs.
   "ignoredIds": [

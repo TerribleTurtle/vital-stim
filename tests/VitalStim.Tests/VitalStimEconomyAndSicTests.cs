@@ -291,6 +291,147 @@ public sealed class VitalStimEconomyAndSicTests
     }
 
     [Fact]
+    public void StaticLootSpawns_MedicalContainers_FallbackToCmsAndMorphineAndStripCleanly()
+    {
+        MongoId vitalStimId = new(VitalStimConstants.VitalStimTemplateId);
+        MongoId medBag = new(VitalStimConstants.MedBagContainerId);
+        MongoId medCrate = new(VitalStimConstants.MedCrateContainerId);
+        MongoId medBox = new(VitalStimConstants.MedBoxContainerId);
+
+        Dictionary<MongoId, StaticLootDetails> staticLoot = new()
+        {
+            // SPT 5.0 MedBag: no SJ12 or Propital; falls back to CMS (100 * 0.20 * 0.35 = 7).
+            [medBag] = new StaticLootDetails
+            {
+                ItemDistribution =
+                [
+                    new ItemDistribution
+                    {
+                        Tpl = new MongoId(VitalStimConstants.CmsTemplateId),
+                        RelativeProbability = 100,
+                    },
+                    new ItemDistribution
+                    {
+                        Tpl = new MongoId(VitalStimConstants.MorphineTemplateId),
+                        RelativeProbability = 500,
+                    },
+                ],
+            },
+            // SPT 5.0 MedCrate: tiny CMS weight enforces min 1.0 floor (5 * 0.20 * 0.35 = 0.35 -> 1).
+            [medCrate] = new StaticLootDetails
+            {
+                ItemDistribution =
+                [
+                    new ItemDistribution
+                    {
+                        Tpl = new MongoId(VitalStimConstants.CmsTemplateId),
+                        RelativeProbability = 5,
+                    },
+                ],
+            },
+            // SPT 4.1.7 MedBox: no SJ12, Propital, or CMS; falls back to Morphine (200 * 0.20 * 0.35 = 14).
+            [medBox] = new StaticLootDetails
+            {
+                ItemDistribution =
+                [
+                    new ItemDistribution
+                    {
+                        Tpl = new MongoId(VitalStimConstants.MorphineTemplateId),
+                        RelativeProbability = 200,
+                    },
+                ],
+            },
+        };
+
+        VitalStimConfig config = new() { LootSpawnWeightMultiplier = 0.35 };
+
+        Assert.Equal(3, VitalStimRegistrar.ApplyStaticLootSpawns(staticLoot, config));
+        // Re-applying is idempotent.
+        Assert.Equal(3, VitalStimRegistrar.ApplyStaticLootSpawns(staticLoot, config));
+
+        Assert.Equal(7f, Assert.Single(staticLoot[medBag].ItemDistribution!, e => e.Tpl == vitalStimId).RelativeProbability);
+        Assert.Equal(1f, Assert.Single(staticLoot[medCrate].ItemDistribution!, e => e.Tpl == vitalStimId).RelativeProbability);
+        Assert.Equal(14f, Assert.Single(staticLoot[medBox].ItemDistribution!, e => e.Tpl == vitalStimId).RelativeProbability);
+
+        // Disabling loot spawns strips all injected entries.
+        Assert.Equal(0, VitalStimRegistrar.ApplyStaticLootSpawns(staticLoot, config with { EnableLootSpawns = false }));
+        Assert.DoesNotContain(staticLoot[medBag].ItemDistribution!, e => e.Tpl == vitalStimId);
+        Assert.DoesNotContain(staticLoot[medCrate].ItemDistribution!, e => e.Tpl == vitalStimId);
+        Assert.DoesNotContain(staticLoot[medBox].ItemDistribution!, e => e.Tpl == vitalStimId);
+
+        // Re-inject then verify SafeUninstallMode also strips all injected entries.
+        Assert.Equal(3, VitalStimRegistrar.ApplyStaticLootSpawns(staticLoot, config));
+        Assert.Equal(0, VitalStimRegistrar.ApplyStaticLootSpawns(staticLoot, config with { SafeUninstallMode = true }));
+        Assert.DoesNotContain(staticLoot[medBag].ItemDistribution!, e => e.Tpl == vitalStimId);
+        Assert.DoesNotContain(staticLoot[medCrate].ItemDistribution!, e => e.Tpl == vitalStimId);
+        Assert.DoesNotContain(staticLoot[medBox].ItemDistribution!, e => e.Tpl == vitalStimId);
+    }
+
+    [Fact]
+    public void StaticLootSpawns_EnforcesDonorAndAnchorPrecedenceAndExcludesNonMedicalContainers()
+    {
+        MongoId vitalStimId = new(VitalStimConstants.VitalStimTemplateId);
+        MongoId medBag = new(VitalStimConstants.MedBagContainerId);
+        MongoId medBox = new(VitalStimConstants.MedBoxContainerId);
+        MongoId medCrate = new(VitalStimConstants.MedCrateContainerId);
+        MongoId nonMedicalDrawer = new("578f87b7245977356274f2cd");
+
+        Dictionary<MongoId, StaticLootDetails> staticLoot = new()
+        {
+            // SJ12 donor beats Propital/CMS/Morphine (uses direct 1.0x multiplier: 100 * 0.35 = 35).
+            [medBag] = new StaticLootDetails
+            {
+                ItemDistribution =
+                [
+                    new ItemDistribution { Tpl = new MongoId(VitalStimConstants.DonorStimTemplateId), RelativeProbability = 100 },
+                    new ItemDistribution { Tpl = new MongoId(VitalStimConstants.PropitalTemplateId), RelativeProbability = 500 },
+                    new ItemDistribution { Tpl = new MongoId(VitalStimConstants.CmsTemplateId), RelativeProbability = 500 },
+                    new ItemDistribution { Tpl = new MongoId(VitalStimConstants.MorphineTemplateId), RelativeProbability = 500 },
+                ],
+            },
+            // Propital beats CMS and Morphine inside medical container (100 * 0.20 * 0.35 = 7).
+            [medBox] = new StaticLootDetails
+            {
+                ItemDistribution =
+                [
+                    new ItemDistribution { Tpl = new MongoId(VitalStimConstants.MorphineTemplateId), RelativeProbability = 500 },
+                    new ItemDistribution { Tpl = new MongoId(VitalStimConstants.CmsTemplateId), RelativeProbability = 300 },
+                    new ItemDistribution { Tpl = new MongoId(VitalStimConstants.PropitalTemplateId), RelativeProbability = 100 },
+                ],
+            },
+            // Zero-weight Propital is skipped in favor of positive-weight CMS (200 * 0.20 * 0.35 = 14).
+            [medCrate] = new StaticLootDetails
+            {
+                ItemDistribution =
+                [
+                    new ItemDistribution { Tpl = new MongoId(VitalStimConstants.PropitalTemplateId), RelativeProbability = 0 },
+                    new ItemDistribution { Tpl = new MongoId(VitalStimConstants.CmsTemplateId), RelativeProbability = 200 },
+                    new ItemDistribution { Tpl = new MongoId(VitalStimConstants.MorphineTemplateId), RelativeProbability = 500 },
+                ],
+            },
+            // Non-medical container without SJ12 is never injected even with Propital/CMS/Morphine.
+            [nonMedicalDrawer] = new StaticLootDetails
+            {
+                ItemDistribution =
+                [
+                    new ItemDistribution { Tpl = new MongoId(VitalStimConstants.PropitalTemplateId), RelativeProbability = 100 },
+                    new ItemDistribution { Tpl = new MongoId(VitalStimConstants.CmsTemplateId), RelativeProbability = 100 },
+                    new ItemDistribution { Tpl = new MongoId(VitalStimConstants.MorphineTemplateId), RelativeProbability = 100 },
+                ],
+            },
+        };
+
+        VitalStimConfig config = new() { LootSpawnWeightMultiplier = 0.35 };
+
+        Assert.Equal(3, VitalStimRegistrar.ApplyStaticLootSpawns(staticLoot, config));
+
+        Assert.Equal(35f, Assert.Single(staticLoot[medBag].ItemDistribution!, e => e.Tpl == vitalStimId).RelativeProbability);
+        Assert.Equal(7f, Assert.Single(staticLoot[medBox].ItemDistribution!, e => e.Tpl == vitalStimId).RelativeProbability);
+        Assert.Equal(14f, Assert.Single(staticLoot[medCrate].ItemDistribution!, e => e.Tpl == vitalStimId).RelativeProbability);
+        Assert.DoesNotContain(staticLoot[nonMedicalDrawer].ItemDistribution!, e => e.Tpl == vitalStimId);
+    }
+
+    [Fact]
     public async Task SicConfigEditorProvider_AppliesLiveRuntimeChangesAndHonorsSafeUninstallToggle()
     {
         string tempDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"vitalstim_sic_{Guid.NewGuid():N}");

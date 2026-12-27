@@ -551,7 +551,9 @@ public static class VitalStimRegistrar
 
         MongoId vitalStimId = new(VitalStimConstants.VitalStimTemplateId);
         MongoId donorId = new(VitalStimConstants.DonorStimTemplateId);
-        MongoId propitalId = new(VitalStimConstants.PropitalTemplateId);
+        MongoId[] medicalAnchorIds = VitalStimConstants.MedicalContainerAnchorTemplateIds
+            .Select(id => new MongoId(id))
+            .ToArray();
 
         bool shouldSpawn = ShouldSpawnLoot(config);
 
@@ -594,12 +596,12 @@ public static class VitalStimRegistrar
 
             if (VitalStimConstants.MedicalContainerIds.Contains(containerId.ToString()))
             {
-                ItemDistribution? propitalEntry = distribution.FirstOrDefault(entry => entry.Tpl == propitalId);
-                if (propitalEntry is not null && (propitalEntry.RelativeProbability ?? 0) > 0)
+                ItemDistribution? anchorEntry = FindFirstPositiveAnchor(distribution, medicalAnchorIds);
+                if (anchorEntry is not null)
                 {
                     float weight = (float)Math.Max(
                         1.0,
-                        Math.Round(propitalEntry.RelativeProbability!.Value * MedicalContainerRelativeFactor * config.LootSpawnWeightMultiplier));
+                        Math.Round(anchorEntry.RelativeProbability!.Value * MedicalContainerRelativeFactor * config.LootSpawnWeightMultiplier));
                     distribution.Add(new ItemDistribution
                     {
                         Tpl = vitalStimId,
@@ -612,6 +614,23 @@ public static class VitalStimRegistrar
         }
 
         return addedCount;
+    }
+
+    private static ItemDistribution? FindFirstPositiveAnchor(
+        List<ItemDistribution> distribution,
+        MongoId[] anchorIds)
+    {
+        foreach (MongoId anchorId in anchorIds)
+        {
+            ItemDistribution? entry = distribution.FirstOrDefault(item =>
+                item.Tpl == anchorId && (item.RelativeProbability ?? 0) > 0);
+            if (entry is not null)
+            {
+                return entry;
+            }
+        }
+
+        return null;
     }
 
     public static int ApplyLooseLootSpawns(LooseLoot looseLoot, VitalStimConfig config)

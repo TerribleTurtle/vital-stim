@@ -32,12 +32,14 @@ public static class VitalStimConstants
     // Verified vanilla balance anchors & non-durability-cheesable Medstation craft reagents.
     public const string PropitalTemplateId = "5c0e530286f7747fa1419862";
     public const string CmsTemplateId = "5d02778e86f774203e7dedbe";
+    public const string MorphineTemplateId = "544fb3f34bdc2d03748b456a";
     public const string PileOfMedsTemplateId = "5d1b3a5d86f774252167ba22";
     public const string DisposableSyringeTemplateId = "5d1b3f2d86f774253763b735";
 
-    // Verified vanilla medical static containers (Medcase / Medbag SMU06).
+    // Verified vanilla medical static containers (Medcase / Medbag SMU06 / Medical Supply Crate).
     public const string MedBoxContainerId = "5909d4c186f7746ad34e805a";
     public const string MedBagContainerId = "5909d24f86f77466f56e6855";
+    public const string MedCrateContainerId = "5d6fe50986f77449d97f7463";
 
     public const int RoublesMaxStack = 500_000;
 
@@ -64,7 +66,19 @@ public static class VitalStimConstants
     {
         MedBoxContainerId,
         MedBagContainerId,
+        MedCrateContainerId,
     };
+
+    /// <summary>
+    /// Ordered weight-anchor fallback inside medical static containers:
+    /// Propital (SPT 4.1 Medbag/Crate) -> CMS (SPT 5.0 Medbag/Medcase/Crate) -> Morphine (SPT 4.1 MedBox).
+    /// </summary>
+    public static readonly IReadOnlyList<string> MedicalContainerAnchorTemplateIds =
+    [
+        PropitalTemplateId,
+        CmsTemplateId,
+        MorphineTemplateId,
+    ];
 
     /// <summary>
     /// Non-extractive tutorial and non-raid map keys skipped when attaching loot spawn transformers.

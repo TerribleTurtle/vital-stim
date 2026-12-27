@@ -1,6 +1,6 @@
 Patch a blacked limb mid-fight without stopping to pull out a surgery kit.
 
-`Vital Stim` adds `SURG`, a single-use `1x1` surgical stimulator that fits right in your Injector Case. It patches a blacked Stomach, arm, or leg in `2` seconds while walking, at the cost of steeper permanent max-HP loss and a hard post-shot crash (energy, hydration, stamina, and tremor).
+`Vital Stim` adds `SURG`, a single-use `1x1` surgical stimulator that fits right in your Injector Case. It patches a blacked Stomach, arm, or leg in 2 seconds while walking, at the cost of steeper permanent max-HP loss and a hard post-shot crash (energy, hydration, stamina, and tremor).
 
 > Pick the release matching your SPT minor version under the Versions tab (`~5.0.0` for SPT `5.0.x` or `~4.1.0` for SPT `4.1.x`).
 
@@ -38,8 +38,6 @@ Prefer stationary surgery? Keep `BepInEx/plugins/VitalStim/` installed and turn 
 
 {.is-warning}
 
-For FIKA co-op, install `SPT_Runtime/user/mods/VitalStim/` on the SPT server host and `BepInEx/plugins/VitalStim/` on player clients (not needed on Headless hosts).
-
 ### Config & Safe Uninstall
 
 Tune server settings live in SPT's Server Information Center (`/configs` -> Vital Stim) on both SPT `5.0.x` and SPT `4.1.x`, or edit `SPT_Runtime/user/mods/VitalStim/config.json` directly:
@@ -55,7 +53,7 @@ Deleting a custom-item mod while items still sit in a profile can leave orphaned
 
 1. Set `"safeUninstallMode": true` in `config.json` (or save it from SIC `/configs`).
 2. Boot the SPT server once. `Vital Stim` scrubs all references across PMC/Scav stashes, Cultist Circle slots, hotbars, favorites, insured items, mail, insurance returns, BTR deliveries, Hideout crafts, Flea listings, equipment presets, wishlists, and encyclopedia entries, then saves clean profiles and logs `0 references remaining across N profiles`.
-3. With `"safeUninstallRefundRoubles": true` (default), removed owned injectors are refunded via system mail at `48,000 RUB` each.
+3. With `"safeUninstallRefundRoubles": true` (default), removed owned injectors are refunded via system mail at 48,000 RUB each.
 4. Stop the server and delete `SPT_Runtime/user/mods/VitalStim/` (and `BepInEx/plugins/VitalStim/` if installed).
 
 {.endtabset}

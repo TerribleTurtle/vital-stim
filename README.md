@@ -66,9 +66,6 @@ On its own, `Vital Stim` handles `2`-second surgery on non-vital limbs (Stomach,
 >
 > If you also run [Vital Surgery](https://sp-mod.com/mod/3693/vital-surgery) (`v2.1.0+` on SPT `5.0.x` or `v1.1.0+` on SPT `4.1.x`) alongside server-only `Vital Stim`, `Vital Surgery` covers items 2–4 while `SURG` injections stay stationary.
 
-> [!NOTE]
-> FIKA Co-op: Install `SPT_Runtime/user/mods/VitalStim/` on the SPT server host and `BepInEx/plugins/VitalStim/` on player clients (not needed on Headless hosts).
-
 ## Configuration
 
 ### Client plugin (`F12` Configuration Manager)

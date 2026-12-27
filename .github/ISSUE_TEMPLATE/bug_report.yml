@@ -34,8 +34,6 @@ body:
         - Client + Server (Solo SPT)
         - Client + Server + Vital Surgery (Solo SPT)
         - Server-Only (no BepInEx/plugins/VitalStim/)
-        - FIKA Co-op (Server Host + Client)
-        - FIKA Co-op (Server-Only)
     validations:
       required: true
 

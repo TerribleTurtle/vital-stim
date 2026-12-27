@@ -3,6 +3,7 @@ Patch a blacked limb mid-fight without stopping to pull out a surgery kit.
 `Vital Stim` adds `SURG`, a single-use `1x1` surgical stimulator that fits right in your Injector Case. It patches a blacked Stomach, arm, or leg in `2` seconds while walking, at the cost of steeper permanent max-HP loss and a hard post-shot crash (energy, hydration, stamina, and tremor).
 
 > Pick the release matching your SPT minor version under the Versions tab (`~5.0.0` for SPT `5.0.x` or `~4.1.0` for SPT `4.1.x`).
+
 {.is-info}
 
 ## At a Glance
@@ -34,6 +35,7 @@ Patch a blacked limb mid-fight without stopping to pull out a surgery kit.
 Prefer stationary surgery? Keep `BepInEx/plugins/VitalStim/` installed and turn off `Allow Walking While Injecting` in `F12` so hold-hotbar limb selection, multi-use loop prevention, and the SPT `4.1` targeting fix stay active.
 
 > Server-only mode (optional): You can run `SPT_Runtime/user/mods/VitalStim/` without `BepInEx/plugins/VitalStim/`, with four trade-offs: injections stay stationary, hold-hotbar limb selection is unavailable, `maxHpResource >= 2` can loop on limb drag-and-drop, and on SPT `4.1.x` you must set `"enableStimulatorBuffs": false` in `config.json` or vanilla redirects surgery to `Head`. If you also run [Vital Surgery](https://sp-mod.com/mod/3693/vital-surgery) (`v2.1.0+` on SPT `5.0.x` or `v1.1.0+` on SPT `4.1.x`) alongside server-only `Vital Stim`, `Vital Surgery` covers the limb wheel, multi-use loop prevention, and SPT `4.1` limb targeting while `SURG` injections stay stationary.
+
 {.is-warning}
 
 For FIKA co-op, install `SPT_Runtime/user/mods/VitalStim/` on the SPT server host and `BepInEx/plugins/VitalStim/` on player clients (not needed on Headless hosts).

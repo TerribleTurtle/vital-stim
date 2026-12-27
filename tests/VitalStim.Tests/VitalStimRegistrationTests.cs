@@ -43,9 +43,9 @@ public sealed class VitalStimRegistrationTests
         Assert.Equal(0.0, config.HydrationDrainPerSecond);
         Assert.Equal(0.0, config.DrainDurationSeconds);
         Assert.Equal(48000.0, config.HandbookPriceRoubles);
-        Assert.Equal(95000.0, config.FleaPriceRoubles);
+        Assert.Equal(90000.0, config.FleaPriceRoubles);
         Assert.False(config.UseLiveFleaPriceAnchor);
-        Assert.Equal(1.05, config.FleaPriceAnchorMultiplier);
+        Assert.Equal(1.0, config.FleaPriceAnchorMultiplier);
         Assert.Equal(88000.0, config.TherapistPriceRoubles);
         Assert.Equal(3, config.TherapistLoyaltyLevel);
         Assert.Equal(2, config.TherapistBuyLimit);
@@ -459,15 +459,37 @@ public sealed class VitalStimRegistrationTests
             Assert.True(cmsPrice.GetDouble() > 0);
             Assert.True(pricesDoc.RootElement.TryGetProperty(VitalStimConstants.PileOfMedsTemplateId, out JsonElement medsPrice));
             Assert.True(pricesDoc.RootElement.TryGetProperty(VitalStimConstants.DisposableSyringeTemplateId, out JsonElement syringePrice));
-            double craftReagentFleaCost = propitalPrice.GetDouble() + (2.0 * medsPrice.GetDouble()) + syringePrice.GetDouble();
+            double craftReagentFleaCost = propitalPrice.GetDouble() + (2.0 * medsPrice.GetDouble()) + (2.0 * syringePrice.GetDouble());
             double craftBatchSellback = defaults.CraftOutputCount * maxSellbackRoubles;
             Assert.True(
                 craftBatchSellback < craftReagentFleaCost,
                 $"Expected crafted batch sellback ({craftBatchSellback}) < reagent Flea cost ({craftReagentFleaCost}) in {sptDataDir}.");
             Assert.True(defaults.FleaPriceRoubles >= defaults.TherapistPriceRoubles);
 
-            // globals.json must keep the Stimulator.Buffs schema and never collide with Buffs_VitalStim.
+            // globals.json must keep the Stimulator.Buffs schema, never collide with Buffs_VitalStim,
+            // and RagFair tax must prevent Therapist -> Flea flipping even with Intel Center Lv3 (-30% tax).
             using JsonDocument globalsDoc = JsonDocument.Parse(File.ReadAllText(globalsPath));
+            JsonElement ragFairConfig = globalsDoc.RootElement.GetProperty("config").GetProperty("RagFair");
+            double itemTaxRate = ragFairConfig.GetProperty("communityItemTax").GetDouble();
+            double reqTaxRate = ragFairConfig.GetProperty("communityRequirementTax").GetDouble();
+            double liveAnchoredFlea = Math.Max(
+                defaults.HandbookPriceRoubles,
+                Math.Round((propitalPrice.GetDouble() + cmsPrice.GetDouble()) * defaults.FleaPriceAnchorMultiplier));
+            foreach ((string label, double listedPrice) in new[]
+            {
+                ("fixed Flea", defaults.FleaPriceRoubles),
+                ("live-anchored Flea", liveAnchoredFlea),
+            })
+            {
+                Assert.True(
+                    listedPrice >= defaults.TherapistPriceRoubles,
+                    $"Expected {label} price ({listedPrice}) >= Therapist price ({defaults.TherapistPriceRoubles}) in {sptDataDir}.");
+                double baseTax = ComputeRagFairListingTax(defaults.HandbookPriceRoubles, listedPrice, itemTaxRate, reqTaxRate);
+                double intelCenter3Net = listedPrice - (baseTax * 0.7);
+                Assert.True(
+                    intelCenter3Net < defaults.TherapistPriceRoubles,
+                    $"Expected {label} net after IC3 RagFair tax ({intelCenter3Net:F0}) < Therapist buy ({defaults.TherapistPriceRoubles}) in {sptDataDir}.");
+            }
             JsonElement buffsObj = globalsDoc.RootElement
                 .GetProperty("config")
                 .GetProperty("Health")
@@ -527,6 +549,27 @@ public sealed class VitalStimRegistrationTests
             int injectedContainers = VitalStimRegistrar.ApplyStaticLootSpawns(parsedStatic, defaults);
             Assert.True(injectedContainers > 0, $"Expected > 0 Labs static containers matched in {sptDataDir}.");
         }
+    }
+
+    private static double ComputeRagFairListingTax(
+        double baseValue,
+        double listedPrice,
+        double itemTaxPercent,
+        double reqTaxPercent)
+    {
+        double po = Math.Log10(baseValue / listedPrice);
+        double pr = Math.Log10(listedPrice / baseValue);
+        if (listedPrice >= baseValue)
+        {
+            pr = Math.Pow(pr, 1.08);
+        }
+        else
+        {
+            po = Math.Pow(po, 1.08);
+        }
+
+        return (baseValue * (itemTaxPercent / 100.0) * Math.Pow(4.0, po))
+            + (listedPrice * (reqTaxPercent / 100.0) * Math.Pow(4.0, pr));
     }
 
     private static List<string> DiscoverLiveSptDataDirectories()

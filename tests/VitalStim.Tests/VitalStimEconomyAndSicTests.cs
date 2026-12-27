@@ -150,7 +150,7 @@ public sealed class VitalStimEconomyAndSicTests
         Assert.Equal(3, itemReagents.Count);
         Assert.Equal(1, itemReagents[VitalStimConstants.PropitalTemplateId]);
         Assert.Equal(2, itemReagents[VitalStimConstants.PileOfMedsTemplateId]);
-        Assert.Equal(1, itemReagents[VitalStimConstants.DisposableSyringeTemplateId]);
+        Assert.Equal(2, itemReagents[VitalStimConstants.DisposableSyringeTemplateId]);
         Assert.DoesNotContain(VitalStimConstants.CmsTemplateId, itemReagents.Keys);
         Assert.DoesNotContain(recipe.Requirements, r => r.Type == "Tool");
 

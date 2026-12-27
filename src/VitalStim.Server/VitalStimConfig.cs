@@ -69,7 +69,7 @@ public sealed record VitalStimConfig
 
     public double HandbookPriceRoubles { get; set; } = 48000.0;
 
-    public double FleaPriceRoubles { get; set; } = 95000.0;
+    public double FleaPriceRoubles { get; set; } = 90000.0;
 
     /// <summary>
     /// When true, derives the flea market price dynamically from live Propital + CMS prices
@@ -77,7 +77,7 @@ public sealed record VitalStimConfig
     /// </summary>
     public bool UseLiveFleaPriceAnchor { get; set; }
 
-    public double FleaPriceAnchorMultiplier { get; set; } = 1.05;
+    public double FleaPriceAnchorMultiplier { get; set; } = 1.0;
 
     public bool AddTherapistOffer { get; set; } = true;
 

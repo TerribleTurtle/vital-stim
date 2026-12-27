@@ -13,7 +13,7 @@ Adds a single-use `1x1` emergency surgical stimulant injector (`SURG`) for SPT `
 
 ## What it does
 
-`SURG` fits in an Injector Case and fixes one blacked body part in `2` seconds instead of `16` seconds for a CMS kit or `20` seconds for a Surv12. You pay for that speed in permanent max-HP loss and a delayed crash once the fight is over.
+`SURG` fits in an Injector Case and fixes one blacked body part in `2` seconds instead of `16` seconds for a CMS kit or `20` seconds for a Surv12. You pay for that speed in steeper permanent max-HP loss, upfront energy and hydration drain, an immediate stamina crash, and hands tremor.
 
 - Movement during the 2-second injection:
   - With the bundled client plugin (`BepInEx/plugins/VitalStim/`, recommended): You can walk while injecting surgical stimulators like `SURG` (toggleable in-game via `F12` -> `Vital Stim` -> `Allow Walking While Injecting`, default `true`). Sprinting, jumping, going prone, and crawling remain blocked, standard CMS/Surv12 kits and leg-fracture splints stay stationary, and AI bots always stay on the vanilla path.
@@ -55,7 +55,7 @@ Adds a single-use `1x1` emergency surgical stimulant injector (`SURG`) for SPT `
 > 1. Injections lock movement (stationary, like a CMS/Surv12 kit).
 > 2. Hold-hotbar limb selection is unavailable (use quick-use auto-targeting or Health-screen drag-and-drop instead).
 > 3. Setting `maxHpResource` to `2` or higher causes a re-injection loop when targeting a specific limb via Health-screen drag-and-drop.
-> 4. On SPT `4.1.x`, you must set `"enableStimulatorBuffs": false` in `config.json` (disabling regen and debuffs) or vanilla targeting redirects surgery to `Head` and fails to restore blacked limbs.
+> 4. On SPT `4.1.x`, you must set `"enableStimulatorBuffs": false` in `config.json` (disabling stimulator debuffs) or vanilla targeting redirects surgery to `Head` and fails to restore blacked limbs.
 >
 > Pairing server-only `Vital Stim` with [Vital Surgery](https://sp-mod.com/mod/3693/vital-surgery) `v2.1.0+` (SPT `5.0.x`) or `v1.1.0+` (SPT `4.1.x`) automatically covers items 2–4 (hold-hotbar limb selection, multi-use loop prevention, and SPT `4.1` buff-enabled limb targeting), leaving walking while injecting as the only feature exclusive to `BepInEx/plugins/VitalStim/`.
 

@@ -22,7 +22,7 @@ Patch a blacked limb mid-fight without stopping to pull out a surgery kit.
 
 - Targeting & full-health use: Uses standard CMS/Surv12 auto-target priority (Stomach -> Right Leg -> Left Leg -> Right Arm -> Left Arm) and supports hold-hotbar limb selection for destroyed non-vital limbs. Popping `SURG` at full health (or when only Head or Thorax is blacked) still consumes a charge.
 - Movement & AI: Walking while injecting is toggleable in `F12` -> `Vital Stim` (default `true`). Standard CMS/Surv12 kits, leg-fracture splints, and AI bots always stay on vanilla behavior.
-- Vital Surgery pairing: Vanilla blocks field surgery on a blacked Head or Thorax. Pair with [Vital Surgery](https://sp-mod.com/mod/3693/vital-surgery) to let `SURG` (and vanilla surgery kits) repair Head and Thorax too; walking while injecting stays active for both.
+- Vital Surgery pairing: Vanilla blocks field surgery on a blacked Head or Thorax. Pair with [Vital Surgery](https://sp-mod.com/mod/3693/vital-surgery) (`v2.1.0+` for SPT `5.0.x` or `v1.1.0+` for SPT `4.1.x`) to let `SURG` (and vanilla surgery kits) repair Head and Thorax too, while keeping walking active for `SURG` on Head and Thorax and unifying surgical priority across all items.
 - Zero custom bundles: Reuses the `SJ12` injector model and animations with a violet stash background and `SURG` tag, requiring zero Unity AssetBundles and zero third-party mod dependencies.
 
 ### Install & Compatibility
